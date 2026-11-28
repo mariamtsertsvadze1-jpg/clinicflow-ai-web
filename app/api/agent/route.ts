@@ -44,7 +44,7 @@ function buildFallbackResponse(body: AgentRequestBody): {
   return { reply, source: "FALLBACK_AGENT" };
 }
 
-async function resolveAvailableModels(ai: GoogleGenAI): Promise<string[]> {
+async function resolveTextModels(ai: GoogleGenAI): Promise<string[]> {
   const discovered: string[] = [];
   try {
     const pager = await ai.models.list();
@@ -52,13 +52,17 @@ async function resolveAvailableModels(ai: GoogleGenAI): Promise<string[]> {
       const name = model?.name || "";
       const shortName = name.replace(/^models\//, "");
       if (!shortName) continue;
-      if (
-        shortName.includes("gemini") &&
-        !shortName.includes("embedding") &&
-        !shortName.includes("imagen") &&
-        !shortName.includes("veo") &&
-        !shortName.includes("aqa")
-      ) {
+
+      const isExcluded =
+        shortName.includes("image") ||
+        shortName.includes("embedding") ||
+        shortName.includes("imagen") ||
+        shortName.includes("veo") ||
+        shortName.includes("audio") ||
+        shortName.includes("tts") ||
+        shortName.includes("aqa");
+
+      if (shortName.includes("gemini") && !isExcluded) {
         discovered.push(shortName);
       }
     }
@@ -66,13 +70,25 @@ async function resolveAvailableModels(ai: GoogleGenAI): Promise<string[]> {
     console.error("Failed to list available models:", err);
   }
 
-  // პრიორიტეტი მივცეთ flash მოდელებს, თუ სია მოიძებნა
-  const flashFirst = [
-    ...discovered.filter((m) => m.includes("flash")),
-    ...discovered.filter((m) => !m.includes("flash")),
+  const preferredOrder = [
+    "gemini-2.5-flash-lite",
+    "gemini-2.5-flash",
+    "gemini-3.1-flash-lite",
   ];
 
-  return Array.from(new Set(flashFirst));
+  const ordered: string[] = [];
+  for (const preferred of preferredOrder) {
+    if (discovered.includes(preferred)) {
+      ordered.push(preferred);
+    }
+  }
+  for (const item of discovered) {
+    if (!ordered.includes(item)) {
+      ordered.push(item);
+    }
+  }
+
+  return ordered;
 }
 
 export async function POST(req: NextRequest) {
@@ -101,7 +117,7 @@ export async function POST(req: NextRequest) {
       ? `მოამზადე SMS შეხსენება პაციენტისთვის: ${JSON.stringify(body.appointment || {})}`
       : `კონტექსტი: ვიზიტები=${body.appointmentsCount ?? 0}, მაღალი რისკი=${body.highRiskCount ?? 0}, Waitlist=${body.waitlistCount ?? 0}, დაცული შემოსავალი=${body.protectedRevenueGel ?? 0} ₾. მომხმარებლის კითხვა: ${body.prompt || "შეაჯამე დღევანდელი მდგომარეობა"}`;
 
-  const modelsToTry = await resolveAvailableModels(ai);
+  const modelsToTry = await resolveTextModels(ai);
 
   for (const model of modelsToTry) {
     try {
