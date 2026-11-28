@@ -22,13 +22,6 @@ interface AgentRequestBody {
   protectedRevenueGel?: number;
 }
 
-const CANDIDATE_MODELS = [
-  "gemini-2.0-flash",
-  "gemini-2.0-flash-lite",
-  "gemini-1.5-flash",
-  "gemini-1.5-flash-8b",
-];
-
 function buildFallbackResponse(body: AgentRequestBody): {
   reply: string;
   source: "FALLBACK_AGENT";
@@ -49,6 +42,37 @@ function buildFallbackResponse(body: AgentRequestBody): {
 
   const reply = `სტატუსის შეჯამება: დაგეგმილია ${totalApt} ვიზიტი (მათ შორის მაღალი რისკის: ${highRisk}), Waitlist-შია ${waitlist} კანდიდატი, ხოლო დაცული შემოსავალი შეადგენს ${protectedGel} ₾-ს. რეკომენდაცია: გაუქმების ან მაღალი რისკის შემთხვევაში გამოიყენეთ Waitlist-ით სლოტის შევსება და გაგზავნეთ SMS შეხსენება.`;
   return { reply, source: "FALLBACK_AGENT" };
+}
+
+async function resolveAvailableModels(ai: GoogleGenAI): Promise<string[]> {
+  const discovered: string[] = [];
+  try {
+    const pager = await ai.models.list();
+    for await (const model of pager) {
+      const name = model?.name || "";
+      const shortName = name.replace(/^models\//, "");
+      if (!shortName) continue;
+      if (
+        shortName.includes("gemini") &&
+        !shortName.includes("embedding") &&
+        !shortName.includes("imagen") &&
+        !shortName.includes("veo") &&
+        !shortName.includes("aqa")
+      ) {
+        discovered.push(shortName);
+      }
+    }
+  } catch (err) {
+    console.error("Failed to list available models:", err);
+  }
+
+  // პრიორიტეტი მივცეთ flash მოდელებს, თუ სია მოიძებნა
+  const flashFirst = [
+    ...discovered.filter((m) => m.includes("flash")),
+    ...discovered.filter((m) => !m.includes("flash")),
+  ];
+
+  return Array.from(new Set(flashFirst));
 }
 
 export async function POST(req: NextRequest) {
@@ -77,7 +101,9 @@ export async function POST(req: NextRequest) {
       ? `მოამზადე SMS შეხსენება პაციენტისთვის: ${JSON.stringify(body.appointment || {})}`
       : `კონტექსტი: ვიზიტები=${body.appointmentsCount ?? 0}, მაღალი რისკი=${body.highRiskCount ?? 0}, Waitlist=${body.waitlistCount ?? 0}, დაცული შემოსავალი=${body.protectedRevenueGel ?? 0} ₾. მომხმარებლის კითხვა: ${body.prompt || "შეაჯამე დღევანდელი მდგომარეობა"}`;
 
-  for (const model of CANDIDATE_MODELS) {
+  const modelsToTry = await resolveAvailableModels(ai);
+
+  for (const model of modelsToTry) {
     try {
       const response = await ai.models.generateContent({
         model,
