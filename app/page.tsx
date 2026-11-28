@@ -144,7 +144,7 @@ export default function HomePage() {
   const [auditLogs, setAuditLogs] = useState<string[]>([]);
   const [showAuditLog, setShowAuditLog] = useState<boolean>(false);
 
-  const [showAddForm, setShowAddForm] = useState<boolean>(false);
+  // ახალი პაციენტის დამატების გრაფის state-ები
   const [newTimeSlot, setNewTimeSlot] = useState<string>("15:30");
   const [newPatientName, setNewPatientName] = useState<string>("");
   const [newSpecialty, setNewSpecialty] = useState<string>("კარდიოლოგია");
@@ -152,6 +152,7 @@ export default function HomePage() {
   const [newLeadDays, setNewLeadDays] = useState<number>(7);
   const [newSmsReceived, setNewSmsReceived] = useState<boolean>(false);
   const [newPreviousNoShows, setNewPreviousNoShows] = useState<number>(0);
+  const [addedNotice, setAddedNotice] = useState<string>("");
 
   const [chatInput, setChatInput] = useState<string>("");
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -207,8 +208,8 @@ export default function HomePage() {
       `${created.timeSlot} — დაემატა ახალი ვიზიტი: ${created.patientName} (რისკი ${created.riskScore}%).`,
       ...prev,
     ]);
+    setAddedNotice(`დაემატა: ${created.patientName} (${created.timeSlot}, რისკი ${created.riskScore}%)`);
     setNewPatientName("");
-    setShowAddForm(false);
   }
 
   function handleSimulateCancelAndWaitlist(aptId: string) {
@@ -381,3 +382,364 @@ export default function HomePage() {
 
       if (parsed.length > 0) {
         setAppointments(parsed);
+        setAuditLogs((prev) => [
+          `CSV ფაილიდან ჩაიტვირთა ${parsed.length} ვიზიტი.`,
+          ...prev,
+        ]);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function handleExportCsv() {
+    const header =
+      "timeSlot,patientName,specialty,feeGel,leadDays,smsReceived,previousNoShows,riskScore,riskLevel,status\n";
+    const rows = appointments
+      .map((a) =>
+        [
+          a.timeSlot,
+          a.patientName,
+          a.specialty,
+          a.feeGel,
+          a.leadDays,
+          a.smsReceived,
+          a.previousNoShows,
+          a.riskScore,
+          a.riskLevel,
+          a.status,
+        ].join(",")
+      )
+      .join("\n");
+    const blob = new Blob([header + rows], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "clinicflow-report.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <main className="min-h-screen bg-slate-50 p-6 text-slate-900">
+      <div className="mx-auto max-w-7xl space-y-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div>
+            <h1 className="text-2xl font-bold text-slate-900">ClinicFlow AI</h1>
+            <p className="text-sm text-slate-600">
+              No-Show პროგნოზი, Smart Waitlist სიმულაცია და AI კოორდინატორი
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-700">
+              დაცული შემოსავალი: {protectedRevenueGel} ₾
+            </span>
+            <label className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              CSV ატვირთვა
+              <input
+                type="file"
+                accept=".csv"
+                onChange={handleCsvUpload}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              რეპორტი (CSV)
+            </button>
+          </div>
+        </header>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* მარცხენა სვეტი: დღის განრიგი + ახალი პაციენტის გრაფა */}
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold">
+                დღის განრიგი და No-Show რისკები
+              </h2>
+              <span className="text-xs text-slate-500">
+                აქტიური: {activeAppointmentsCount}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {appointments.map((apt) => (
+                <div
+                  key={apt.id}
+                  className="space-y-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-4"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-semibold text-slate-900">
+                      <span className="mr-2 font-mono text-sm text-slate-600">
+                        {apt.timeSlot}
+                      </span>
+                      {apt.patientName}
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        apt.riskLevel === "HIGH"
+                          ? "bg-red-100 text-red-700"
+                          : apt.riskLevel === "MEDIUM"
+                            ? "bg-amber-100 text-amber-700"
+                            : "bg-emerald-100 text-emerald-700"
+                      }`}
+                    >
+                      რისკი {apt.riskScore}% ({apt.riskLevel})
+                    </span>
+                  </div>
+
+                  <div className="text-xs text-slate-600">
+                    {apt.specialty} • {apt.feeGel} ₾ • ჩაწერილია {apt.leadDays}{" "}
+                    დღით ადრე • წინა გაცდენა: {apt.previousNoShows} • SMS:{" "}
+                    {apt.smsReceived ? "კი" : "არა"}
+                  </div>
+
+                  {apt.status === "CANCELLED" ? (
+                    <div className="text-xs font-medium text-rose-700">
+                      გაუქმებული
+                      {apt.replacedBy ? ` • ჩანაცვლდა: ${apt.replacedBy}` : ""}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => handleSimulateCancelAndWaitlist(apt.id)}
+                        className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                      >
+                        გაუქმების სიმულაცია + Waitlist
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleGenerateSms(apt)}
+                        className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100"
+                      >
+                        AI SMS შეხსენება
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* ყოველთვის ღია გრაფა ახალი პაციენტის/ვიზიტის დასამატებლად */}
+            <form
+              onSubmit={handleAddAppointment}
+              className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-4 text-xs"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-slate-900">
+                  ახალი პაციენტის დამატება
+                </h3>
+                {addedNotice && (
+                  <span className="font-medium text-emerald-700">
+                    {addedNotice}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-slate-600">დრო</label>
+                  <input
+                    type="text"
+                    value={newTimeSlot}
+                    onChange={(e) => setNewTimeSlot(e.target.value)}
+                    placeholder="15:30"
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-slate-600">ფასი (₾)</label>
+                  <input
+                    type="number"
+                    value={newFeeGel}
+                    onChange={(e) => setNewFeeGel(Number(e.target.value))}
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-slate-600">
+                  პაციენტის სახელი და გვარი
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newPatientName}
+                  onChange={(e) => setNewPatientName(e.target.value)}
+                  placeholder="მაგ: ანა კვარაცხელია"
+                  className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-slate-600">
+                    მიმართულება
+                  </label>
+                  <input
+                    type="text"
+                    value={newSpecialty}
+                    onChange={(e) => setNewSpecialty(e.target.value)}
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-slate-600">
+                    ჩაწერიდან დღეები
+                  </label>
+                  <input
+                    type="number"
+                    value={newLeadDays}
+                    onChange={(e) => setNewLeadDays(Number(e.target.value))}
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 items-center gap-2.5">
+                <div>
+                  <label className="mb-1 block text-slate-600">
+                    წინა გაცდენები
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={newPreviousNoShows}
+                    onChange={(e) =>
+                      setNewPreviousNoShows(Number(e.target.value))
+                    }
+                    className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                </div>
+                <label className="mt-4 flex items-center gap-2 text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={newSmsReceived}
+                    onChange={(e) => setNewSmsReceived(e.target.checked)}
+                  />
+                  SMS მიღებულია
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full rounded-lg bg-blue-600 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                პაციენტის დამატება
+              </button>
+            </form>
+
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => setShowAuditLog((prev) => !prev)}
+                className="text-xs font-medium text-slate-600 underline hover:text-slate-900"
+              >
+                {showAuditLog
+                  ? "სიმულაციის ისტორიის დამალვა"
+                  : `სიმულაციის ისტორია (${auditLogs.length})`}
+              </button>
+              {showAuditLog && (
+                <ul className="mt-2 space-y-1 rounded-lg bg-slate-100 p-3 text-xs text-slate-700">
+                  {auditLogs.length === 0 ? (
+                    <li>ჯერ სიმულაცია არ შესრულებულა.</li>
+                  ) : (
+                    auditLogs.map((log, i) => <li key={i}>• {log}</li>)
+                  )}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* შუა სვეტი: Waitlist */}
+          <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-3">
+            <h2 className="text-lg font-semibold">
+              Waitlist ({waitlist.length})
+            </h2>
+            <p className="text-xs text-slate-500">
+              პაციენტები, რომლებიც მზად არიან სწრაფად შეავსონ გათავისუფლებული
+              დრო.
+            </p>
+            <div className="space-y-3">
+              {waitlist.map((cand) => (
+                <div
+                  key={cand.id}
+                  className="space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 p-3.5"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-semibold text-slate-900">
+                      {cand.patientName}
+                    </span>
+                    <span className="rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-800">
+                      Match {cand.matchPercent}%
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-600">
+                    {cand.specialty} • {cand.feeGel} ₾
+                  </div>
+                  <div className="text-xs text-slate-500">
+                    სასწრაფო: {cand.urgency}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* მარჯვენა სვეტი: AI კოორდინატორი */}
+          <section className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-4">
+            <div className="space-y-3">
+              <h2 className="text-lg font-semibold">AI კოორდინატორი</h2>
+              <div className="max-h-[420px] space-y-3 overflow-y-auto rounded-lg bg-slate-50 p-3">
+                {messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`rounded-lg p-3 text-sm ${
+                      msg.role === "user"
+                        ? "ml-8 bg-blue-600 text-white"
+                        : "mr-4 border border-slate-200 bg-white text-slate-800"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap">{msg.text}</p>
+                    {msg.role === "assistant" && msg.source && (
+                      <div className="mt-1.5 font-mono text-[11px] uppercase text-slate-400">
+                        {msg.source}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {isLoadingAgent && (
+                  <div className="text-xs text-slate-500">
+                    AI კოორდინატორი ამზადებს პასუხს...
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <form onSubmit={handleSendChat} className="mt-4 flex gap-2">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="ჰკითხეთ AI აგენტს..."
+                className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={isLoadingAgent}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                გაგზავნა
+              </button>
+            </form>
+          </section>
+        </div>
+      </div>
+    </main>
+  );
+}
