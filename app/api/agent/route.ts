@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenAI } from "@google/genai";
 
 interface AgentRequestBody {
   mode?: "SMS" | "CHAT";
@@ -44,51 +43,64 @@ function buildFallbackResponse(body: AgentRequestBody): {
   return { reply, source: "FALLBACK_AGENT" };
 }
 
-async function resolveTextModels(ai: GoogleGenAI): Promise<string[]> {
-  const discovered: string[] = [];
+async function listCleanTextModels(apiKey: string): Promise<string[]> {
   try {
-    const pager = await ai.models.list();
-    for await (const model of pager) {
-      const name = model?.name || "";
-      const shortName = name.replace(/^models\//, "");
-      if (!shortName) continue;
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) return [];
 
-      const isExcluded =
+    const data = await res.json();
+    const models: Array<{ name?: string; supportedGenerationMethods?: string[] }> =
+      Array.isArray(data?.models) ? data.models : [];
+
+    const candidates: string[] = [];
+
+    for (const m of models) {
+      const shortName = (m.name || "").replace(/^models\//, "");
+      const methods = m.supportedGenerationMethods || [];
+
+      if (!shortName) continue;
+      if (methods.length > 0 && !methods.includes("generateContent")) continue;
+
+      const blocked =
         shortName.includes("image") ||
+        shortName.includes("audio") ||
+        shortName.includes("tts") ||
         shortName.includes("embedding") ||
         shortName.includes("imagen") ||
         shortName.includes("veo") ||
-        shortName.includes("audio") ||
-        shortName.includes("tts") ||
-        shortName.includes("aqa");
+        shortName.includes("aqa") ||
+        shortName.includes("live") ||
+        shortName.includes("native");
 
-      if (shortName.includes("gemini") && !isExcluded) {
-        discovered.push(shortName);
+      if (shortName.startsWith("gemini-") && !blocked) {
+        candidates.push(shortName);
       }
     }
+
+    const priority = [
+      "gemini-2.5-flash-lite",
+      "gemini-2.5-flash",
+      "gemini-2.0-flash-lite",
+      "gemini-2.0-flash",
+      "gemini-1.5-flash",
+    ];
+
+    const sorted: string[] = [];
+    for (const p of priority) {
+      if (candidates.includes(p)) sorted.push(p);
+    }
+    for (const c of candidates) {
+      if (!sorted.includes(c)) sorted.push(c);
+    }
+
+    return sorted.slice(0, 3);
   } catch (err) {
-    console.error("Failed to list available models:", err);
+    console.error("Failed to list models via REST:", err);
+    return [];
   }
-
-  const preferredOrder = [
-    "gemini-2.5-flash-lite",
-    "gemini-2.5-flash",
-    "gemini-3.1-flash-lite",
-  ];
-
-  const ordered: string[] = [];
-  for (const preferred of preferredOrder) {
-    if (discovered.includes(preferred)) {
-      ordered.push(preferred);
-    }
-  }
-  for (const item of discovered) {
-    if (!ordered.includes(item)) {
-      ordered.push(item);
-    }
-  }
-
-  return ordered;
 }
 
 export async function POST(req: NextRequest) {
@@ -100,12 +112,9 @@ export async function POST(req: NextRequest) {
   }
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
-
   if (!apiKey) {
     return NextResponse.json(buildFallbackResponse(body));
   }
-
-  const ai = new GoogleGenAI({ apiKey });
 
   const systemInstruction =
     body.mode === "SMS"
@@ -117,20 +126,42 @@ export async function POST(req: NextRequest) {
       ? `მოამზადე SMS შეხსენება პაციენტისთვის: ${JSON.stringify(body.appointment || {})}`
       : `კონტექსტი: ვიზიტები=${body.appointmentsCount ?? 0}, მაღალი რისკი=${body.highRiskCount ?? 0}, Waitlist=${body.waitlistCount ?? 0}, დაცული შემოსავალი=${body.protectedRevenueGel ?? 0} ₾. მომხმარებლის კითხვა: ${body.prompt || "შეაჯამე დღევანდელი მდგომარეობა"}`;
 
-  const modelsToTry = await resolveTextModels(ai);
+  const models = await listCleanTextModels(apiKey);
 
-  for (const model of modelsToTry) {
+  for (const model of models) {
     try {
-      const response = await ai.models.generateContent({
-        model,
-        contents: userContent,
-        config: {
-          systemInstruction,
-          temperature: 0.4,
-        },
-      });
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [{ text: systemInstruction }],
+            },
+            contents: [
+              {
+                role: "user",
+                parts: [{ text: userContent }],
+              },
+            ],
+            generationConfig: {
+              temperature: 0.4,
+            },
+          }),
+        }
+      );
 
-      const text = response.text?.trim();
+      if (!response.ok) {
+        const errText = await response.text();
+        console.error(`REST Gemini error (${model}) [${response.status}]:`, errText);
+        continue;
+      }
+
+      const data = await response.json();
+      const text: string | undefined =
+        data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+
       if (text) {
         return NextResponse.json({
           reply: text,
@@ -139,7 +170,7 @@ export async function POST(req: NextRequest) {
         });
       }
     } catch (error) {
-      console.error(`Gemini model error (${model}):`, error);
+      console.error(`REST fetch error (${model}):`, error);
     }
   }
 
