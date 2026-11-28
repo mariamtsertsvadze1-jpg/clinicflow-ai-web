@@ -22,6 +22,13 @@ interface AgentRequestBody {
   protectedRevenueGel?: number;
 }
 
+const CANDIDATE_MODELS = [
+  "gemini-2.0-flash",
+  "gemini-2.0-flash-lite",
+  "gemini-1.5-flash",
+  "gemini-1.5-flash-8b",
+];
+
 function buildFallbackResponse(body: AgentRequestBody): {
   reply: string;
   source: "FALLBACK_AGENT";
@@ -55,45 +62,44 @@ export async function POST(req: NextRequest) {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (!apiKey) {
-    const fallback = buildFallbackResponse(body);
-    return NextResponse.json(fallback);
+    return NextResponse.json(buildFallbackResponse(body));
   }
 
-  try {
-    const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({ apiKey });
 
-    const systemInstruction =
-      body.mode === "SMS"
-        ? "შენ ხარ კლინიკის AI კოორდინატორი. დაწერე მოკლე, თავაზიანი და მკაფიო SMS შეხსენება ქართულად (მაქსიმუმ 2 წინადადება), რომელიც პაციენტს სთხოვს ვიზიტის დადასტურებას ან დროულ გაფრთხილებას გაუქმების შემთხვევაში."
-        : "შენ ხარ ClinicFlow AI კლინიკის ოპერაციული ასისტენტი. უპასუხე ქართულად, მოკლედ, პრაქტიკულად და ციფრებზე დაყრდნობით (No-Show რისკი, Waitlist-ით ჩანაცვლება, დაცული შემოსავალი ლარებში).";
+  const systemInstruction =
+    body.mode === "SMS"
+      ? "შენ ხარ კლინიკის AI კოორდინატორი. დაწერე მოკლე, თავაზიანი და მკაფიო SMS შეხსენება ქართულად (მაქსიმუმ 2 წინადადება), რომელიც პაციენტს სთხოვს ვიზიტის დადასტურებას ან დროულ გაფრთხილებას გაუქმების შემთხვევაში."
+      : "შენ ხარ ClinicFlow AI კლინიკის ოპერაციული ასისტენტი. უპასუხე ქართულად, მოკლედ, პრაქტიკულად და ციფრებზე დაყრდნობით (No-Show რისკი, Waitlist-ით ჩანაცვლება, დაცული შემოსავალი ლარებში).";
 
-    const userContent =
-      body.mode === "SMS"
-        ? `მოამზადე SMS შეხსენება პაციენტისთვის: ${JSON.stringify(body.appointment || {})}`
-        : `კონტექსტი: ვიზიტები=${body.appointmentsCount ?? 0}, მაღალი რისკი=${body.highRiskCount ?? 0}, Waitlist=${body.waitlistCount ?? 0}, დაცული შემოსავალი=${body.protectedRevenueGel ?? 0} ₾. მომხმარებლის კითხვა: ${body.prompt || "შეაჯამე დღევანდელი მდგომარეობა"}`;
+  const userContent =
+    body.mode === "SMS"
+      ? `მოამზადე SMS შეხსენება პაციენტისთვის: ${JSON.stringify(body.appointment || {})}`
+      : `კონტექსტი: ვიზიტები=${body.appointmentsCount ?? 0}, მაღალი რისკი=${body.highRiskCount ?? 0}, Waitlist=${body.waitlistCount ?? 0}, დაცული შემოსავალი=${body.protectedRevenueGel ?? 0} ₾. მომხმარებლის კითხვა: ${body.prompt || "შეაჯამე დღევანდელი მდგომარეობა"}`;
 
-    const response = await ai.models.generateContent({
-      model: "gemini-2.5-flash",
-      contents: userContent,
-      config: {
-        systemInstruction,
-        temperature: 0.4,
-      },
-    });
+  for (const model of CANDIDATE_MODELS) {
+    try {
+      const response = await ai.models.generateContent({
+        model,
+        contents: userContent,
+        config: {
+          systemInstruction,
+          temperature: 0.4,
+        },
+      });
 
-    const text = response.text?.trim();
-    if (!text) {
-      const fallback = buildFallbackResponse(body);
-      return NextResponse.json(fallback);
+      const text = response.text?.trim();
+      if (text) {
+        return NextResponse.json({
+          reply: text,
+          source: "GEMINI_AI",
+          model,
+        });
+      }
+    } catch (error) {
+      console.error(`Gemini model error (${model}):`, error);
     }
-
-    return NextResponse.json({
-      reply: text,
-      source: "GEMINI_AI",
-    });
-  } catch (error) {
-    console.error("Gemini agent error:", error);
-    const fallback = buildFallbackResponse(body);
-    return NextResponse.json(fallback);
   }
+
+  return NextResponse.json(buildFallbackResponse(body));
 }
