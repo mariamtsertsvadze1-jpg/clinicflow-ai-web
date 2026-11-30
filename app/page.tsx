@@ -58,19 +58,7 @@ function evaluateRisk(
     factors.push(`წინასწარ ${leadDays} დღით ადრე`);
   } else if (leadDays >= 7) {
     score += 12;
-    factors.push(`${leadDays} დღის ვადა`);
-  }
-
-  if (!smsConfirmed) {
-    score += 20;
-    factors.push("SMS დაუდასტურებელია");
-  } else {
-    score -= 12;
-  }
-
-  if (pastNoShows > 0) {
-    score += pastNoShows * 22;
-    factors.push(`წინა გაცდენა: ${pastNoShows}`);
+    factors.push(`${leadDays} დღის ვადა`); }  if (!smsConfirmed) { score += 20; factors.push("SMS დაუდასტურებელია"); } else { score -= 12; }  if (pastNoShows > 0) { score += pastNoShows * 22; factors.push(`წინა გაცდენა: ${pastNoShows}`);
   }
 
   if (factors.length === 0) {
@@ -264,4 +252,90 @@ export default function Page() {
   );
 
   const totalScheduledGel = useMemo(
-    () => activeVisits
+    () => activeVisits.reduce((acc, v) => acc + v.fee, 0),
+    [activeVisits]
+  );
+
+  const highRiskGel = useMemo(
+    () => highRiskVisits.reduce((acc, v) => acc + v.fee, 0),
+    [highRiskVisits]
+  );
+
+  const visibleVisits = useMemo(() => {
+    if (filter === "HIGH") return visits.filter((v) => v.riskLevel === "HIGH");
+    if (filter === "CONFIRMED")
+      return visits.filter((v) => v.status === "CONFIRMED");
+    return visits;
+  }, [visits, filter]);
+
+  function addVisit(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanName = patientName.trim();
+    if (!cleanName) return;
+
+    const risk = evaluateRisk(leadDays, smsConfirmed, pastNoShows);
+    const created: Visit = {
+      id: `v-${Date.now()}`, time: time.trim() \vert{}\vert{} "16:00", patient: cleanName, phone: phone.trim() \vert{}\vert{} "+995 599 00 00 00", department: department.trim() \vert{}\vert{} "თერაპია", doctor: doctor.trim() \vert{}\vert{} "მორიგე ექიმი", fee: Number(fee) > 0 ? Number(fee) : 80, leadDays: Math.max(0, Number(leadDays) \vert{}\vert{} 0), smsConfirmed, pastNoShows: Math.max(0, Number(pastNoShows) \vert{}\vert{} 0), ...risk, status: smsConfirmed ? "CONFIRMED" : "SCHEDULED", };  setVisits((prev) => [...prev, created]); setLogs((prev) => [ `${created.time} — დაემატა ${created.patient} (${created.department}, რისკი ${created.riskScore}\%).`, ...prev, ]); setAddedBanner(`დაემატა: ${created.patient} (${created.riskScore}\%)`); setPatientName(""); }  function confirmVisit(id: string) { setVisits((prev) => prev.map((v) => { if (v.id !== id) return v; const updated = evaluateRisk(v.leadDays, true, v.pastNoShows); return { ...v, smsConfirmed: true, status: "CONFIRMED", ...updated }; }) ); }  function cancelAndReplace(id: string) { const target = visits.find((v) => v.id === id); if (!target \vert{}\vert{} target.status === "CANCELLED") return;  const candidate = waitlist.find((w) => w.department === target.department) \vert{}\vert{} waitlist[0];  setVisits((prev) => prev.map((v) => v.id === id ? { ...v, status: "CANCELLED", replacedBy: candidate ? candidate.patient : undefined, } : v ) );  if (candidate) { setWaitlist((prev) => prev.filter((w) => w.id !== candidate.id)); setProtectedRevenue((prev) => prev + candidate.fee); setLogs((prev) => [ `${target.time} — ${target.patient} ჩანაცვლდა Waitlist-იდან (${candidate.patient}, +${candidate.fee} ₾).`, ...prev, ]); } else { setLogs((prev) => [ `${target.time} — ${target.patient}-ის ვიზიტი გაუქმდა (Waitlist ცარიელია).`, ...prev, ]); } }  async function requestSms(visit: Visit) { setAiOpen(true); setLoadingAi(true); try { const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "SMS", appointment: visit, appointmentsCount: activeVisits.length, waitlistCount: waitlist.length, highRiskCount: highRiskVisits.length, protectedRevenueGel: protectedRevenue, }), }); const data = await res.json(); setMessages((prev) => [ ...prev, { id: `sms-${Date.now()}`,
+          role: "assistant",
+          text: data.reply || "SMS შეხსენება მზადაა.",
+          source: data.source || "FALLBACK_AGENT",
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sms-fb-${Date.now()}`, role: "assistant", text: `გამარჯობა ${visit.patient}, შეგახსენებთ ${visit.time} საათზე ვიზიტს (${visit.department}). გთხოვთ დაადასტუროთ.`,
+          source: "FALLBACK_AGENT",
+        },
+      ]);
+    } finally {
+      setLoadingAi(false);
+    }
+  }
+
+  async function sendQuestion(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || loadingAi) return;
+
+    setAiOpen(true);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: "user", text: trimmed }, ]); setChatInput(""); setLoadingAi(true);  try { const res = await fetch("/api/agent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: "CHAT", prompt: trimmed, appointmentsCount: activeVisits.length, waitlistCount: waitlist.length, highRiskCount: highRiskVisits.length, protectedRevenueGel: protectedRevenue, }), }); const data = await res.json(); setMessages((prev) => [ ...prev, { id: `a-${Date.now()}`,
+          role: "assistant",
+          text: data.reply || "პასუხი ვერ მოიძებნა.",
+          source: data.source || "FALLBACK_AGENT",
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-fb-${Date.now()}`, role: "assistant", text: `აქტიური ვიზიტი: ${activeVisits.length} (${totalScheduledGel} ₾), მაღალი რისკი: ${highRiskVisits.length}, Waitlist: ${waitlist.length}, დაცული შემოსავალი: ${protectedRevenue} ₾.`,
+          source: "FALLBACK_AGENT",
+        },
+      ]);
+    } finally {
+      setLoadingAi(false);
+    }
+  }
+
+  function handleChatSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void sendQuestion(chatInput);
+  }
+
+  function importCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const lines = String(reader.result || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length <= 1) return;
+
+      const parsed: Visit[] = lines.slice(1).map((line, i) => {
+        const cols = line.split(",").map((c) => c.trim());
+        const t = cols[0] || `${15 + i}:00`; const p = cols[1] \vert{}\vert{} `პაციენტი ${i +
