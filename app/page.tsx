@@ -204,6 +204,7 @@ export default function Page() {
   const [smsConfirmed, setSmsConfirmed] = useState<boolean>(false);
   const [addedBanner, setAddedBanner] = useState<string>("");
 
+  const [aiOpen, setAiOpen] = useState<boolean>(false);
   const [chatInput, setChatInput] = useState<string>("");
   const [messages, setMessages] = useState<MessageItem[]>([
     {
@@ -353,6 +354,7 @@ export default function Page() {
   }
 
   async function requestSms(visit: Visit) {
+    setAiOpen(true);
     setLoadingAi(true);
     try {
       const res = await fetch("/api/agent", {
@@ -396,6 +398,7 @@ export default function Page() {
     const trimmed = text.trim();
     if (!trimmed || loadingAi) return;
 
+    setAiOpen(true);
     setMessages((prev) => [
       ...prev,
       { id: `u-${Date.now()}`, role: "user", text: trimmed },
@@ -546,3 +549,93 @@ export default function Page() {
                 მიუთითეთ თქვენი ელფოსტა და პაროლი სამუშაო პანელზე გადასასვლელად.
               </p>
             </div>
+
+            <form onSubmit={signInWithEmail} className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#2E3D3A]">
+                  ელფოსტა
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="name@clinic.ge"
+                  className="w-full rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#14453D] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#2E3D3A]">
+                  პაროლი
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#14453D] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {authError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {authError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-[#14453D] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0E332D]"
+              >
+                შესვლა
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={quickDemoLogin}
+              className="w-full rounded-xl border border-[#D4DBD8] bg-[#F3F6F5] px-4 py-2 text-xs font-semibold text-[#14453D] hover:bg-[#E7EFEA]"
+            >
+              დემო შესვლა (coordinator@clinicflow.ge)
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#F7F6F2] text-[#172220]">
+      <header className="sticky top-0 z-10 border-b border-[#E2E6E4] bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#14453D] text-xs font-bold text-white">
+              CF
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-[#172220]">
+                ClinicFlow AI
+              </h1>
+              <p className="text-xs text-[#5C6B67]">{userEmail}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="cursor-pointer rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#2E3D3A] hover:bg-[#EFF3F1]">
+              CSV იმპორტი
+              <input
+                type="file"
+                accept=".csv"
+                onChange={importCsv}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#2E3D3A] hover:bg-[#EFF3F1]"
+            >
+              რეპორტი (CSV)
+            </
