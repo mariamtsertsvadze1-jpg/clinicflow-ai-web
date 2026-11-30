@@ -1,178 +1,872 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 
 type RiskLevel = "LOW" | "MEDIUM" | "HIGH";
-type AppointmentStatus = "SCHEDULED" | "CONFIRMED" | "CANCELLED";
-type ScheduleFilter = "ALL" | "HIGH" | "CONFIRMED";
+type VisitStatus = "SCHEDULED" | "CONFIRMED" | "CANCELLED";
+type ViewFilter = "ALL" | "HIGH" | "CONFIRMED";
 
-interface Appointment {
+interface Visit {
   id: string;
-  timeSlot: string;
-  patientName: string;
+  time: string;
+  patient: string;
   phone: string;
-  specialty: string;
-  doctorName: string;
-  feeGel: number;
+  department: string;
+  doctor: string;
+  fee: number;
   leadDays: number;
   smsConfirmed: boolean;
-  previousNoShows: number;
+  pastNoShows: number;
   riskScore: number;
   riskLevel: RiskLevel;
-  riskReasons: string[];
-  status: AppointmentStatus;
+  factors: string[];
+  status: VisitStatus;
   replacedBy?: string;
 }
 
-interface WaitlistItem {
+interface WaitlistEntry {
   id: string;
-  patientName: string;
+  patient: string;
   phone: string;
-  specialty: string;
-  feeGel: number;
-  matchPercent: number;
-  priorityNote: string;
+  department: string;
+  fee: number;
+  match: number;
+  note: string;
 }
 
-interface ChatEntry {
+interface MessageItem {
   id: string;
   role: "user" | "assistant";
-  content: string;
+  text: string;
   source?: string;
 }
 
-function calculateNoShowRisk(
+function evaluateRisk(
   leadDays: number,
   smsConfirmed: boolean,
-  previousNoShows: number
+  pastNoShows: number
 ): {
   riskScore: number;
   riskLevel: RiskLevel;
-  riskReasons: string[];
+  factors: string[];
 } {
-  let score = 12;
-  const reasons: string[] = [];
+  let score = 10;
+  const factors: string[] = [];
 
   if (leadDays >= 14) {
     score += 30;
-    reasons.push(`ადრეული ჯავშანი (${leadDays} დღე)`);
+    factors.push(`წინასწარ ${leadDays} დღით ადრე`);
   } else if (leadDays >= 7) {
     score += 12;
-    reasons.push(`საშუალო ვადა (${leadDays} დღე)`);
+    factors.push(`${leadDays} დღის ვადა`);
   }
 
   if (!smsConfirmed) {
     score += 20;
-    reasons.push("SMS დაუდასტურებელია");
+    factors.push("SMS დაუდასტურებელია");
   } else {
     score -= 12;
   }
 
-  if (previousNoShows > 0) {
-    score += previousNoShows * 22;
-    reasons.push(`წინა გაცდენა: ${previousNoShows}`);
+  if (pastNoShows > 0) {
+    score += pastNoShows * 22;
+    factors.push(`წინა გაცდენა: ${pastNoShows}`);
   }
 
-  if (reasons.length === 0) {
-    reasons.push("სტაბილური ისტორია • SMS დადასტურებულია");
+  if (factors.length === 0) {
+    factors.push("დადასტურებული SMS • სტაბილური ისტორია");
   }
 
   const riskScore = Math.max(5, Math.min(96, Math.round(score)));
   const riskLevel: RiskLevel =
     riskScore >= 65 ? "HIGH" : riskScore >= 35 ? "MEDIUM" : "LOW";
 
-  return { riskScore, riskLevel, riskReasons: reasons };
+  return { riskScore, riskLevel, factors };
 }
 
-const INITIAL_APPOINTMENTS: Appointment[] = [
+const DEFAULT_VISITS: Visit[] = [
   {
-    id: "apt-1",
-    timeSlot: "10:00",
-    patientName: "ნინო ბერიძე",
+    id: "v-1",
+    time: "10:00",
+    patient: "ნინო ბერიძე",
     phone: "+995 599 14 28 90",
-    specialty: "კარდიოლოგია",
-    doctorName: "დრ. ლევან მაისურაძე",
-    feeGel: 95,
+    department: "კარდიოლოგია",
+    doctor: "დრ. ლევან მაისურაძე",
+    fee: 95,
     leadDays: 22,
     smsConfirmed: false,
-    previousNoShows: 2,
-    ...calculateNoShowRisk(22, false, 2),
+    pastNoShows: 2,
+    ...evaluateRisk(22, false, 2),
     status: "SCHEDULED",
   },
   {
-    id: "apt-2",
-    timeSlot: "11:00",
-    patientName: "გიორგი კაპანაძე",
+    id: "v-2",
+    time: "11:00",
+    patient: "გიორგი კაპანაძე",
     phone: "+995 577 41 09 32",
-    specialty: "თერაპია",
-    doctorName: "დრ. ეკა ხუციშვილი",
-    feeGel: 70,
+    department: "თერაპია",
+    doctor: "დრ. ეკა ხუციშვილი",
+    fee: 70,
     leadDays: 3,
     smsConfirmed: true,
-    previousNoShows: 0,
-    ...calculateNoShowRisk(3, true, 0),
+    pastNoShows: 0,
+    ...evaluateRisk(3, true, 0),
     status: "CONFIRMED",
   },
   {
-    id: "apt-3",
-    timeSlot: "12:30",
-    patientName: "მარიამ ლომიძე",
+    id: "v-3",
+    time: "12:30",
+    patient: "მარიამ ლომიძე",
     phone: "+995 555 83 11 47",
-    specialty: "ენდოკრინოლოგია",
-    doctorName: "დრ. ნათია ჯავახიშვილი",
-    feeGel: 85,
+    department: "ენდოკრინოლოგია",
+    doctor: "დრ. ნათია ჯავახიშვილი",
+    fee: 85,
     leadDays: 16,
     smsConfirmed: false,
-    previousNoShows: 1,
-    ...calculateNoShowRisk(16, false, 1),
+    pastNoShows: 1,
+    ...evaluateRisk(16, false, 1),
     status: "SCHEDULED",
   },
   {
-    id: "apt-4",
-    timeSlot: "14:00",
-    patientName: "დავით მელაძე",
+    id: "v-4",
+    time: "14:00",
+    patient: "დავით მელაძე",
     phone: "+995 591 62 74 05",
-    specialty: "ნევროლოგია",
-    doctorName: "დრ. გიორგი გოგიჩაიშვილი",
-    feeGel: 90,
+    department: "ნევროლოგია",
+    doctor: "დრ. გიორგი გოგიჩაიშვილი",
+    fee: 90,
     leadDays: 6,
     smsConfirmed: true,
-    previousNoShows: 1,
-    ...calculateNoShowRisk(6, true, 1),
+    pastNoShows: 1,
+    ...evaluateRisk(6, true, 1),
     status: "CONFIRMED",
   },
 ];
 
-const INITIAL_WAITLIST: WaitlistItem[] = [
+const DEFAULT_WAITLIST: WaitlistEntry[] = [
   {
-    id: "wl-1",
-    patientName: "თამარ გელაშვილი",
+    id: "w-1",
+    patient: "თამარ გელაშვილი",
     phone: "+995 595 30 12 88",
-    specialty: "კარდიოლოგია",
-    feeGel: 95,
-    matchPercent: 98,
-    priorityNote: "მზადაა 20 წუთში მოსასვლელად",
+    department: "კარდიოლოგია",
+    fee: 95,
+    match: 98,
+    note: "მზადაა 20 წუთში მოსვლაზე",
   },
   {
-    id: "wl-2",
-    patientName: "ლუკა სანიკიძე",
+    id: "w-2",
+    patient: "ლუკა სანიკიძე",
     phone: "+995 551 77 49 10",
-    specialty: "ენდოკრინოლოგია",
-    feeGel: 85,
-    matchPercent: 94,
-    priorityNote: "სურს დღევანდელი პირველი თავისუფალი დრო",
+    department: "ენდოკრინოლოგია",
+    fee: 85,
+    match: 94,
+    note: "ელოდება დღევანდელ თავისუფალ დროს",
   },
   {
-    id: "wl-3",
-    patientName: "ქეთევან წერეთელი",
+    id: "w-3",
+    patient: "ქეთევან წერეთელი",
     phone: "+995 568 92 04 61",
-    specialty: "თერაპია",
-    feeGel: 70,
-    matchPercent: 89,
-    priorityNote: "განმეორებითი კონსულტაცია",
+    department: "თერაპია",
+    fee: 70,
+    match: 89,
+    note: "განმეორებითი ვიზიტი",
   },
 ];
 
-const SUGGESTED_QUESTIONS = [
-  "შეაჯამე დღევანდელი მაღალი რისკის ვიზიტები",
-  "რომელი
+const QUICK_CHIPS = [
+  "შეაჯამე მაღალი რისკის ვიზიტები",
+  "რომელ პაციენტს სჭირდება SMS ახლა?",
+  "როგორ გავზარდოთ დაცული შემოსავალი?",
+];
+
+export default function Page() {
+  // ავტორიზაცია
+  const [userEmail, setUserEmail] = useState<string>("");
+  const [emailInput, setEmailInput] = useState<string>("");
+  const [passwordInput, setPasswordInput] = useState<string>("");
+  const [authError, setAuthError] = useState<string>("");
+  const [ready, setReady] = useState<boolean>(false);
+
+  // განრიგი და ოპერაციები
+  const [visits, setVisits] = useState<Visit[]>(DEFAULT_VISITS);
+  const [waitlist, setWaitlist] = useState<WaitlistEntry[]>(DEFAULT_WAITLIST);
+  const [protectedRevenue, setProtectedRevenue] = useState<number>(0);
+  const [filter, setFilter] = useState<ViewFilter>("ALL");
+  const [logs, setLogs] = useState<string[]>([]);
+  const [openLogs, setOpenLogs] = useState<boolean>(false);
+
+  // პაციენტის დამატების ფორმა
+  const [patientName, setPatientName] = useState<string>("");
+  const [phone, setPhone] = useState<string>("+995 599 00 00 00");
+  const [time, setTime] = useState<string>("15:30");
+  const [department, setDepartment] = useState<string>("კარდიოლოგია");
+  const [doctor, setDoctor] = useState<string>("დრ. ლევან მაისურაძე");
+  const [fee, setFee] = useState<number>(95);
+  const [leadDays, setLeadDays] = useState<number>(14);
+  const [pastNoShows, setPastNoShows] = useState<number>(0);
+  const [smsConfirmed, setSmsConfirmed] = useState<boolean>(false);
+  const [addedBanner, setAddedBanner] = useState<string>("");
+
+  // AI კოორდინატორი
+  const [chatInput, setChatInput] = useState<string>("");
+  const [messages, setMessages] = useState<MessageItem[]>([
+    {
+      id: "m-0",
+      role: "assistant",
+      text: "გამარჯობა! ვარ ClinicFlow AI კოორდინატორი. დამისვით კითხვა დღევანდელ ვიზიტებზე, No-Show რისკებზე ან დააჭირეთ „AI SMS შეხსენება“-ს.",
+      source: "GEMINI_AI",
+    },
+  ]);
+  const [loadingAi, setLoadingAi] = useState<boolean>(false);
+
+  useEffect(() => {
+    const saved = window.localStorage.getItem("clinicflow_email");
+    if (saved) setUserEmail(saved);
+    setReady(true);
+  }, []);
+
+  function signInWithEmail(e: React.FormEvent) {
+    e.preventDefault();
+    const email = emailInput.trim().toLowerCase();
+    if (!email.includes("@") || !email.includes(".")) {
+      setAuthError("შეიყვანეთ სწორი ელფოსტის მისამართი.");
+      return;
+    }
+    if (passwordInput.trim().length < 4) {
+      setAuthError("პაროლი უნდა შეიცავდეს მინიმუმ 4 სიმბოლოს.");
+      return;
+    }
+    setAuthError("");
+    window.localStorage.setItem("clinicflow_email", email);
+    setUserEmail(email);
+  }
+
+  function quickDemoLogin() {
+    const demo = "coordinator@clinicflow.ge";
+    setAuthError("");
+    window.localStorage.setItem("clinicflow_email", demo);
+    setUserEmail(demo);
+  }
+
+  function signOut() {
+    window.localStorage.removeItem("clinicflow_email");
+    setUserEmail("");
+    setEmailInput("");
+    setPasswordInput("");
+  }
+
+  const activeVisits = useMemo(
+    () => visits.filter((v) => v.status !== "CANCELLED"),
+    [visits]
+  );
+
+  const highRiskVisits = useMemo(
+    () => activeVisits.filter((v) => v.riskLevel === "HIGH"),
+    [activeVisits]
+  );
+
+  const totalScheduledGel = useMemo(
+    () => activeVisits.reduce((acc, v) => acc + v.fee, 0),
+    [activeVisits]
+  );
+
+  const highRiskGel = useMemo(
+    () => highRiskVisits.reduce((acc, v) => acc + v.fee, 0),
+    [highRiskVisits]
+  );
+
+  const visibleVisits = useMemo(() => {
+    if (filter === "HIGH") return visits.filter((v) => v.riskLevel === "HIGH");
+    if (filter === "CONFIRMED")
+      return visits.filter((v) => v.status === "CONFIRMED");
+    return visits;
+  }, [visits, filter]);
+
+  function addVisit(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanName = patientName.trim();
+    if (!cleanName) return;
+
+    const risk = evaluateRisk(leadDays, smsConfirmed, pastNoShows);
+    const created: Visit = {
+      id: `v-${Date.now()}`,
+      time: time.trim() || "16:00",
+      patient: cleanName,
+      phone: phone.trim() || "+995 599 00 00 00",
+      department: department.trim() || "თერაპია",
+      doctor: doctor.trim() || "მორიგე ექიმი",
+      fee: Number(fee) > 0 ? Number(fee) : 80,
+      leadDays: Math.max(0, Number(leadDays) || 0),
+      smsConfirmed,
+      pastNoShows: Math.max(0, Number(pastNoShows) || 0),
+      ...risk,
+      status: smsConfirmed ? "CONFIRMED" : "SCHEDULED",
+    };
+
+    setVisits((prev) => [...prev, created]);
+    setLogs((prev) => [
+      `${created.time} — დაემატა ${created.patient} (${created.department}, რისკი ${created.riskScore}%).`,
+      ...prev,
+    ]);
+    setAddedBanner(`დაემატა: ${created.patient} (${created.riskScore}%)`);
+    setPatientName("");
+  }
+
+  function confirmVisit(id: string) {
+    setVisits((prev) =>
+      prev.map((v) => {
+        if (v.id !== id) return v;
+        const updated = evaluateRisk(v.leadDays, true, v.pastNoShows);
+        return { ...v, smsConfirmed: true, status: "CONFIRMED", ...updated };
+      })
+    );
+  }
+
+  function cancelAndReplace(id: string) {
+    const target = visits.find((v) => v.id === id);
+    if (!target || target.status === "CANCELLED") return;
+
+    const candidate =
+      waitlist.find((w) => w.department === target.department) || waitlist[0];
+
+    setVisits((prev) =>
+      prev.map((v) =>
+        v.id === id
+          ? {
+              ...v,
+              status: "CANCELLED",
+              replacedBy: candidate ? candidate.patient : undefined,
+            }
+          : v
+      )
+    );
+
+    if (candidate) {
+      setWaitlist((prev) => prev.filter((w) => w.id !== candidate.id));
+      setProtectedRevenue((prev) => prev + candidate.fee);
+      setLogs((prev) => [
+        `${target.time} — ${target.patient} ჩანაცვლდა Waitlist-იდან (${candidate.patient}, +${candidate.fee} ₾).`,
+        ...prev,
+      ]);
+    } else {
+      setLogs((prev) => [
+        `${target.time} — ${target.patient}-ის ვიზიტი გაუქმდა (Waitlist ცარიელია).`,
+        ...prev,
+      ]);
+    }
+  }
+
+  async function requestSms(visit: Visit) {
+    setLoadingAi(true);
+    try {
+      const res = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "SMS",
+          appointment: visit,
+          appointmentsCount: activeVisits.length,
+          waitlistCount: waitlist.length,
+          highRiskCount: highRiskVisits.length,
+          protectedRevenueGel: protectedRevenue,
+        }),
+      });
+      const data = await res.json();
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sms-${Date.now()}`,
+          role: "assistant",
+          text: data.reply || "SMS შეხსენება მზადაა.",
+          source: data.source || "FALLBACK_AGENT",
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `sms-fb-${Date.now()}`,
+          role: "assistant",
+          text: `გამარჯობა ${visit.patient}, შეგახსენებთ ${visit.time} საათზე ვიზიტს (${visit.department}). გთხოვთ დაადასტუროთ.`,
+          source: "FALLBACK_AGENT",
+        },
+      ]);
+    } finally {
+      setLoadingAi(false);
+    }
+  }
+
+  async function sendQuestion(text: string) {
+    const trimmed = text.trim();
+    if (!trimmed || loadingAi) return;
+
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-${Date.now()}`, role: "user", text: trimmed },
+    ]);
+    setChatInput("");
+    setLoadingAi(true);
+
+    try {
+      const res = await fetch("/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mode: "CHAT",
+          prompt: trimmed,
+          appointmentsCount: activeVisits.length,
+          waitlistCount: waitlist.length,
+          highRiskCount: highRiskVisits.length,
+          protectedRevenueGel: protectedRevenue,
+        }),
+      });
+      const data = await res.json();
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          text: data.reply || "პასუხი ვერ მოიძებნა.",
+          source: data.source || "FALLBACK_AGENT",
+        },
+      ]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `a-fb-${Date.now()}`,
+          role: "assistant",
+          text: `აქტიური ვიზიტი: ${activeVisits.length} (${totalScheduledGel} ₾), მაღალი რისკი: ${highRiskVisits.length}, Waitlist: ${waitlist.length}, დაცული შემოსავალი: ${protectedRevenue} ₾.`,
+          source: "FALLBACK_AGENT",
+        },
+      ]);
+    } finally {
+      setLoadingAi(false);
+    }
+  }
+
+  function handleChatSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    void sendQuestion(chatInput);
+  }
+
+  function importCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const lines = String(reader.result || "")
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.length <= 1) return;
+
+      const parsed: Visit[] = lines.slice(1).map((line, i) => {
+        const cols = line.split(",").map((c) => c.trim());
+        const t = cols[0] || `${15 + i}:00`;
+        const p = cols[1] || `პაციენტი ${i + 1}`;
+        const dep = cols[2] || "თერაპია";
+        const f = Number(cols[3]) || 80;
+        const days = Number(cols[4]) || 5;
+        const confirmed = cols[5]?.toLowerCase() === "true" || cols[5] === "1";
+        const noShows = Number(cols[6]) || 0;
+        const risk = evaluateRisk(days, confirmed, noShows);
+        return {
+          id: `csv-${Date.now()}-${i}`,
+          time: t,
+          patient: p,
+          phone: "+995 599 10 20 30",
+          department: dep,
+          doctor: "მორიგე ექიმი",
+          fee: f,
+          leadDays: days,
+          smsConfirmed: confirmed,
+          pastNoShows: noShows,
+          ...risk,
+          status: confirmed ? "CONFIRMED" : "SCHEDULED",
+        };
+      });
+      setVisits(parsed);
+      setLogs((prev) => [`CSV-დან ჩაიტვირთა ${parsed.length} ვიზიტი.`, ...prev]);
+    };
+    reader.readAsText(file);
+  }
+
+  function exportCsv() {
+    const header =
+      "time,patient,phone,department,doctor,fee,leadDays,smsConfirmed,pastNoShows,riskScore,riskLevel,status\n";
+    const rows = visits
+      .map((v) =>
+        [
+          v.time,
+          v.patient,
+          v.phone,
+          v.department,
+          v.doctor,
+          v.fee,
+          v.leadDays,
+          v.smsConfirmed,
+          v.pastNoShows,
+          v.riskScore,
+          v.riskLevel,
+          v.status,
+        ].join(",")
+      )
+      .join("\n");
+    const blob = new Blob([header + rows], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "clinicflow-nordic.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (!ready) return <div className="min-h-screen bg-[#F7F6F2]" />;
+
+  // ეკრანი 1: ელფოსტით ავტორიზაცია (Nordic Clinical)
+  if (!userEmail) {
+    return (
+      <div className="min-h-screen bg-[#F7F6F2] text-[#172220] flex items-center justify-center p-6">
+        <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 overflow-hidden rounded-3xl border border-[#E2E6E4] bg-white shadow-sm">
+          <div className="md:col-span-5 bg-[#14453D] p-8 text-white flex flex-col justify-between">
+            <div className="space-y-3">
+              <div className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold tracking-wider uppercase text-emerald-100">
+                ClinicFlow AI
+              </div>
+              <h1 className="text-2xl font-bold leading-snug">
+                კლინიკის განრიგისა და No-Show რისკების პლატფორმა
+              </h1>
+              <p className="text-xs leading-relaxed text-emerald-50/85">
+                სუფთა და მკაფიო სამუშაო გარემო ვიზიტების რისკების შესაფასებლად,
+                Waitlist-ით სწრაფი ჩანაცვლებისა და AI კოორდინაციისთვის.
+              </p>
+            </div>
+            <div className="mt-8 border-t border-white/15 pt-4 text-xs text-emerald-100/80">
+              Nordic Clinical Edition
+            </div>
+          </div>
+
+          <div className="md:col-span-7 p-8 flex flex-col justify-center">
+            <h2 className="text-xl font-bold text-[#172220]">
+              შესვლა ელფოსტით
+            </h2>
+            <p className="mt-1 text-xs text-[#5C6B67]">
+              მიუთითეთ თქვენი ელფოსტა და პაროლი სამუშაო პანელზე გადასასვლელად.
+            </p>
+
+            <form onSubmit={signInWithEmail} className="mt-5 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#2E3D3A]">
+                  ელფოსტა
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="name@clinic.ge"
+                  className="w-full rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#14453D] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[#2E3D3A]">
+                  პაროლი
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={passwordInput}
+                  onChange={(e) => setPasswordInput(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3.5 py-2.5 text-sm focus:border-[#14453D] focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              {authError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {authError}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-[#14453D] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0E332D]"
+              >
+                შესვლა
+              </button>
+            </form>
+
+            <button
+              type="button"
+              onClick={quickDemoLogin}
+              className="mt-3 w-full rounded-xl border border-[#D4DBD8] bg-[#F3F6F5] px-4 py-2 text-xs font-semibold text-[#14453D] hover:bg-[#E7EFEA]"
+            >
+              დემო შესვლა (coordinator@clinicflow.ge)
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ეკრანი 2: მთავარი სამუშაო პანელი (Nordic Clinical)
+  return (
+    <div className="min-h-screen bg-[#F7F6F2] text-[#172220]">
+      <header className="sticky top-0 z-10 border-b border-[#E2E6E4] bg-white/95 backdrop-blur-xs">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#14453D] text-xs font-bold text-white">
+              CF
+            </div>
+            <div>
+              <h1 className="text-base font-bold text-[#172220]">
+                ClinicFlow AI
+              </h1>
+              <p className="text-xs text-[#5C6B67]">{userEmail}</p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="cursor-pointer rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#2E3D3A] hover:bg-[#EFF3F1]">
+              CSV იმპორტი
+              <input
+                type="file"
+                accept=".csv"
+                onChange={importCsv}
+                className="hidden"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={exportCsv}
+              className="rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold text-[#2E3D3A] hover:bg-[#EFF3F1]"
+            >
+              რეპორტი (CSV)
+            </button>
+            <button
+              type="button"
+              onClick={signOut}
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+            >
+              გასვლა
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl space-y-6 p-6">
+        {/* 4 KPI ბარათი */}
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-[#E2E6E4] bg-white p-4">
+            <div className="text-xs font-medium text-[#5C6B67]">
+              დაგეგმილი შემოსავალი
+            </div>
+            <div className="mt-1.5 text-2xl font-bold text-[#172220]">
+              {totalScheduledGel} ₾
+            </div>
+            <div className="mt-1 text-[11px] text-[#5C6B67]">
+              {activeVisits.length} აქტიური ვიზიტი
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-rose-200 bg-white p-4">
+            <div className="text-xs font-medium text-rose-700">
+              მაღალი რისკის თანხა
+            </div>
+            <div className="mt-1.5 text-2xl font-bold text-rose-700">
+              {highRiskGel} ₾
+            </div>
+            <div className="mt-1 text-[11px] text-rose-600">
+              {highRiskVisits.length} ვიზიტი (HIGH)
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#BBD8D1] bg-[#EDF6F3] p-4">
+            <div className="text-xs font-semibold text-[#14453D]">
+              დაცული შემოსავალი
+            </div>
+            <div className="mt-1.5 text-2xl font-bold text-[#14453D]">
+              {protectedRevenue} ₾
+            </div>
+            <div className="mt-1 text-[11px] text-[#226459]">
+              Waitlist-ით შევსებული სლოტები
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#E2E6E4] bg-white p-4">
+            <div className="text-xs font-medium text-[#5C6B67]">
+              Waitlist რეზერვი
+            </div>
+            <div className="mt-1.5 text-2xl font-bold text-[#172220]">
+              {waitlist.length} კანდიდატი
+            </div>
+            <div className="mt-1 text-[11px] text-[#5C6B67]">
+              მზად სწრაფი ჩანაცვლებისთვის
+            </div>
+          </div>
+        </section>
+
+        {/* 3 სვეტი */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* სვეტი 1: განრიგი + ახალი პაციენტის ფორმა */}
+          <section className="space-y-4 rounded-2xl border border-[#E2E6E4] bg-white p-5 lg:col-span-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#172220]">
+                დღის განრიგი და რისკები
+              </h2>
+              <div className="flex gap-1 rounded-xl bg-[#F2F4F3] p-1 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setFilter("ALL")}
+                  className={`rounded-lg px-2.5 py-1 font-semibold ${
+                    filter === "ALL"
+                      ? "bg-white text-[#14453D]"
+                      : "text-[#5C6B67]"
+                  }`}
+                >
+                  ყველა
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter("HIGH")}
+                  className={`rounded-lg px-2.5 py-1 font-semibold ${
+                    filter === "HIGH"
+                      ? "bg-white text-rose-700"
+                      : "text-[#5C6B67]"
+                  }`}
+                >
+                  მაღალი რისკი
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFilter("CONFIRMED")}
+                  className={`rounded-lg px-2.5 py-1 font-semibold ${
+                    filter === "CONFIRMED"
+                      ? "bg-white text-[#14453D]"
+                      : "text-[#5C6B67]"
+                  }`}
+                >
+                  დადასტურებული
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {visibleVisits.map((v) => (
+                <div
+                  key={v.id}
+                  className="space-y-2.5 rounded-xl border border-[#E5E9E7] bg-[#FAF9F6] p-3.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="rounded-md bg-[#14453D] px-2 py-0.5 font-mono text-xs font-semibold text-white">
+                          {v.time}
+                        </span>
+                        <span className="text-sm font-bold text-[#172220]">
+                          {v.patient}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-xs text-[#465552]">
+                        {v.department} • {v.doctor} •{" "}
+                        <span className="font-semibold text-[#172220]">
+                          {v.fee} ₾
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[#6B7A77]">
+                        {v.phone} •{" "}
+                        {v.status === "CONFIRMED"
+                          ? "დადასტურებული"
+                          : v.status === "CANCELLED"
+                            ? "გაუქმებული"
+                            : "დაგეგმილი"}
+                      </div>
+                    </div>
+
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        v.riskLevel === "HIGH"
+                          ? "bg-rose-100 text-rose-800"
+                          : v.riskLevel === "MEDIUM"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-emerald-100 text-emerald-800"
+                      }`}
+                    >
+                      {v.riskScore}% ({v.riskLevel})
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E3E7E5]">
+                    <div
+                      className={`h-full ${
+                        v.riskLevel === "HIGH"
+                          ? "bg-rose-600"
+                          : v.riskLevel === "MEDIUM"
+                            ? "bg-amber-500"
+                            : "bg-emerald-600"
+                      }`}
+                      style={{ width: `${v.riskScore}%` }}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap gap-1">
+                    {v.factors.map((f, i) => (
+                      <span
+                        key={i}
+                        className="rounded border border-[#E5E9E7] bg-white px-2 py-0.5 text-[10px] text-[#465552]"
+                      >
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+
+                  {v.status === "CANCELLED" ? (
+                    <div className="rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700">
+                      გაუქმებული
+                      {v.replacedBy ? ` • ჩანაცვლდა: ${v.replacedBy}` : ""}
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {v.status !== "CONFIRMED" && (
+                        <button
+                          type="button"
+                          onClick={() => confirmVisit(v.id)}
+                          className="rounded-lg bg-[#E6F2EE] px-2.5 py-1 text-xs font-semibold text-[#14453D] hover:bg-[#D4E9E2]"
+                        >
+                          დადასტურება
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => cancelAndReplace(v.id)}
+                        className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1 text-xs font-medium text-[#2E3D3A] hover:bg-[#F2F4F3]"
+                      >
+                        გაუქმება + Waitlist
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => requestSms(v)}
+                        className="rounded-lg bg-[#14453D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#0E332D]"
+                      >
+                        AI SMS შეხსენება
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {/* ახალი პაციენტის ფორმა */}
+            <form
+              onSubmit={addVisit}
+              className="space-y-2.5 rounded-2xl border border-[#BBD8D1] bg-[#F3F8F6] p-4 text-xs"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-[#14453D]">
+                  + ახალი პაციენტის დამატება
+                </h3>
+                {addedBanner && (
+                  <span className="font-semibold text-[#14453D]">
+                    {
