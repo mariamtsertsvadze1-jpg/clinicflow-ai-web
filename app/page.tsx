@@ -180,14 +180,12 @@ const QUICK_CHIPS = [
 ];
 
 export default function Page() {
-  // ავტორიზაცია
   const [userEmail, setUserEmail] = useState<string>("");
   const [emailInput, setEmailInput] = useState<string>("");
   const [passwordInput, setPasswordInput] = useState<string>("");
   const [authError, setAuthError] = useState<string>("");
   const [ready, setReady] = useState<boolean>(false);
 
-  // განრიგი და ოპერაციები
   const [visits, setVisits] = useState<Visit[]>(DEFAULT_VISITS);
   const [waitlist, setWaitlist] = useState<WaitlistEntry[]>(DEFAULT_WAITLIST);
   const [protectedRevenue, setProtectedRevenue] = useState<number>(0);
@@ -195,7 +193,6 @@ export default function Page() {
   const [logs, setLogs] = useState<string[]>([]);
   const [openLogs, setOpenLogs] = useState<boolean>(false);
 
-  // პაციენტის დამატების ფორმა
   const [patientName, setPatientName] = useState<string>("");
   const [phone, setPhone] = useState<string>("+995 599 00 00 00");
   const [time, setTime] = useState<string>("15:30");
@@ -207,7 +204,6 @@ export default function Page() {
   const [smsConfirmed, setSmsConfirmed] = useState<boolean>(false);
   const [addedBanner, setAddedBanner] = useState<string>("");
 
-  // AI კოორდინატორი
   const [chatInput, setChatInput] = useState<string>("");
   const [messages, setMessages] = useState<MessageItem[]>([
     {
@@ -524,7 +520,6 @@ export default function Page() {
 
   if (!ready) return <div className="min-h-screen bg-[#F7F6F2]" />;
 
-  // ეკრანი 1: ელფოსტით ავტორიზაცია (Nordic Clinical)
   if (!userEmail) {
     return (
       <div className="min-h-screen bg-[#F7F6F2] text-[#172220] flex items-center justify-center p-6">
@@ -611,7 +606,6 @@ export default function Page() {
     );
   }
 
-  // ეკრანი 2: მთავარი სამუშაო პანელი (Nordic Clinical)
   return (
     <div className="min-h-screen bg-[#F7F6F2] text-[#172220]">
       <header className="sticky top-0 z-10 border-b border-[#E2E6E4] bg-white/95 backdrop-blur-xs">
@@ -657,7 +651,6 @@ export default function Page() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 p-6">
-        {/* 4 KPI ბარათი */}
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-2xl border border-[#E2E6E4] bg-white p-4">
             <div className="text-xs font-medium text-[#5C6B67]">
@@ -708,9 +701,7 @@ export default function Page() {
           </div>
         </section>
 
-        {/* 3 სვეტი */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* სვეტი 1: განრიგი + ახალი პაციენტის ფორმა */}
           <section className="space-y-4 rounded-2xl border border-[#E2E6E4] bg-white p-5 lg:col-span-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-bold text-[#172220]">
@@ -858,7 +849,6 @@ export default function Page() {
               ))}
             </div>
 
-            {/* ახალი პაციენტის ფორმა */}
             <form
               onSubmit={addVisit}
               className="space-y-2.5 rounded-2xl border border-[#BBD8D1] bg-[#F3F8F6] p-4 text-xs"
@@ -869,4 +859,223 @@ export default function Page() {
                 </h3>
                 {addedBanner && (
                   <span className="font-semibold text-[#14453D]">
-                    {
+                    {addedBanner}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={patientName}
+                  onChange={(e) => setPatientName(e.target.value)}
+                  placeholder="სახელი და გვარი"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+                <input
+                  type="text"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="ტელეფონი"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                  placeholder="15:30"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+                <input
+                  type="text"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                  placeholder="მიმართულება"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+                <input
+                  type="number"
+                  value={fee}
+                  onChange={(e) => setFee(Number(e.target.value))}
+                  placeholder="ფასი ₾"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  value={doctor}
+                  onChange={(e) => setDoctor(e.target.value)}
+                  placeholder="ექიმი"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={leadDays}
+                  onChange={(e) => setLeadDays(Number(e.target.value))}
+                  placeholder="დღეები"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+                <input
+                  type="number"
+                  min={0}
+                  value={pastNoShows}
+                  onChange={(e) => setPastNoShows(Number(e.target.value))}
+                  placeholder="გაცდენა"
+                  className="rounded-lg border border-[#D4DBD8] bg-white px-2.5 py-1.5"
+                />
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <label className="flex items-center gap-1.5 text-[#2E3D3A]">
+                  <input
+                    type="checkbox"
+                    checked={smsConfirmed}
+                    onChange={(e) => setSmsConfirmed(e.target.checked)}
+                    className="accent-[#14453D]"
+                  />
+                  SMS დადასტურებულია
+                </label>
+
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[#14453D] px-3.5 py-1.5 font-semibold text-white hover:bg-[#0E332D]"
+                >
+                  დამატება
+                </button>
+              </div>
+            </form>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setOpenLogs((p) => !p)}
+                className="text-xs font-semibold text-[#14453D] underline"
+              >
+                {openLogs
+                  ? "ჟურნალის დამალვა"
+                  : `მოქმედებების ჟურნალი (${logs.length})`}
+              </button>
+              {openLogs && (
+                <ul className="mt-2 space-y-1 rounded-xl border border-[#E5E9E7] bg-[#FAF9F6] p-3 text-xs text-[#465552]">
+                  {logs.length === 0 ? (
+                    <li>ჯერ ჩანაწერი არ არის.</li>
+                  ) : (
+                    logs.map((item, idx) => <li key={idx}>• {item}</li>)
+                  )}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          <section className="space-y-3.5 rounded-2xl border border-[#E2E6E4] bg-white p-5 lg:col-span-3">
+            <h2 className="text-sm font-bold text-[#172220]">
+              Smart Waitlist ({waitlist.length})
+            </h2>
+            <p className="text-xs text-[#5C6B67]">
+              კანდიდატები გათავისუფლებული სლოტების სწრაფი შევსებისთვის.
+            </p>
+            <div className="space-y-3">
+              {waitlist.map((w) => (
+                <div
+                  key={w.id}
+                  className="space-y-1.5 rounded-xl border border-[#E5E9E7] bg-[#FAF9F6] p-3.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#172220]">
+                      {w.patient}
+                    </span>
+                    <span className="rounded-full bg-[#E6F2EE] px-2 py-0.5 text-[11px] font-bold text-[#14453D]">
+                      {w.match}%
+                    </span>
+                  </div>
+                  <div className="text-xs text-[#465552]">
+                    {w.department} • {w.fee} ₾
+                  </div>
+                  <div className="text-[11px] text-[#6B7A77]">{w.phone}</div>
+                  <div className="rounded-lg border border-[#E5E9E7] bg-white px-2.5 py-1 text-[11px] text-[#465552]">
+                    {w.note}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section className="flex flex-col justify-between rounded-2xl border border-[#E2E6E4] bg-white p-5 lg:col-span-4">
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-[#172220]">
+                  AI კოორდინატორი
+                </h2>
+                <span className="rounded-full bg-[#EDF6F3] px-2.5 py-0.5 text-[11px] font-semibold text-[#14453D]">
+                  Gemini Agent
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_CHIPS.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => void sendQuestion(chip)}
+                    className="rounded-full border border-[#D4DBD8] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-[#2E3D3A] hover:border-[#14453D]"
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+
+              <div className="max-h-[420px] space-y-2.5 overflow-y-auto rounded-xl border border-[#E5E9E7] bg-[#FAF9F6] p-3">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`rounded-xl p-3 text-xs leading-relaxed ${
+                      m.role === "user"
+                        ? "ml-6 bg-[#14453D] text-white"
+                        : "mr-3 border border-[#E5E9E7] bg-white text-[#172220]"
+                    }`}
+                  >
+                    <p className="whitespace-pre-wrap">{m.text}</p>
+                    {m.role === "assistant" && m.source && (
+                      <div className="mt-1.5 font-mono text-[10px] uppercase text-[#82928E]">
+                        {m.source}
+                      </div>
+                    )}
+                  </div>
+                ))}
+                {loadingAi && (
+                  <div className="text-xs font-medium text-[#14453D]">
+                    პასუხის მომზადება...
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <form onSubmit={handleChatSubmit} className="mt-4 flex gap-2">
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="ჰკითხეთ AI კოორდინატორს..."
+                className="flex-1 rounded-xl border border-[#D4DBD8] bg-[#FAF9F6] px-3 py-2 text-xs focus:border-[#14453D] focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={loadingAi}
+                className="rounded-xl bg-[#14453D] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E332D] disabled:opacity-50"
+              >
+                გაგზავნა
+              </button>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+}
