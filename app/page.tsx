@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 
 type Lang = "KA" | "EN";
 type ThemeMode = "LIGHT" | "DARK";
+type PortalRole = "STAFF" | "PATIENT";
 type RiskLevel = "LOW" | "MEDIUM" | "HIGH";
 type VisitStatus = "SCHEDULED" | "CONFIRMED" | "CANCELLED";
 type ViewFilter = "ALL" | "HIGH" | "CONFIRMED";
@@ -45,12 +46,14 @@ interface MessageItem {
 const COPY = {
   KA: {
     appTitle: "ClinicFlow AI",
+    roleStaff: "თანამშრომელი",
+    rolePatient: "პაციენტი",
     authBadge: "ClinicFlow AI",
     authTitle: "კლინიკის განრიგისა და No-Show რისკების პლატფორმა",
     authSubtitle:
-      "სუფთა და მკაფიო სამუშაო გარემო ვიზიტების რისკების შესაფასებლად, Waitlist-ით სწრაფი ჩანაცვლებისა და AI კოორდინაციისთვის.",
+      "ცალკე სამუშაო სივრცე კლინიკის თანამშრომლებისთვის და პაციენტის პორტალი ვიზიტების მართვისთვის.",
     loginHeading: "შესვლა ელფოსტით",
-    loginHint: "მიუთითეთ თქვენი ელფოსტა და პაროლი სამუშაო პანელზე გადასასვლელად.",
+    loginHint: "აირჩიეთ სივრცე (თანამშრომელი ან პაციენტი) და შედით პანელში.",
     emailLabel: "ელფოსტა",
     passwordLabel: "პაროლი",
     invalidEmail: "შეიყვანეთ სწორი ელფოსტის მისამართი.",
@@ -79,6 +82,7 @@ const COPY = {
     replacedBy: (name: string) => `ჩანაცვლდა: ${name}`,
     btnConfirm: "დადასტურება",
     btnCancelReplace: "გაუქმება + Waitlist",
+    btnCancelPatient: "ვიზიტის გაუქმება",
     btnAiSms: "AI SMS შეხსენება",
     addPatientTitle: "ახალი პაციენტის დამატება",
     addedPrefix: "დაემატა",
@@ -101,6 +105,16 @@ const COPY = {
     addCandidateTitle: "ახალი კანდიდატის დამატება",
     matchPlaceholder: "მორგება %",
     notePlaceholder: "შენიშვნა (მაგ. მზადაა 20 წუთში)",
+    patientPortalTitle: "პაციენტის სივრცე",
+    patientPortalSub: "აირჩიეთ თქვენი ვიზიტი, დაადასტურეთ, გააუქმეთ ან დაჯავშნეთ ახალი დრო.",
+    selectPatientLabel: "აქტიური პაციენტის პროფილი",
+    myVisitsTitle: "ჩემი ვიზიტები",
+    noMyVisits: "ამ პროფილზე ვიზიტები ჯერ არ არის.",
+    bookVisitTitle: "ახალი ვიზიტის დაჯავშნა",
+    bookVisitBtn: "დაჯავშნა",
+    bookedNotice: "ვიზიტი წარმატებით დაიჯავშნა და გამოჩნდა განრიგში.",
+    confirmedNotice: "ვიზიტი დადასტურდა.",
+    cancelledNotice: "ვიზიტი გაუქმდა.",
     aiTitle: "Gemini კოორდინატორი",
     aiGreeting:
       "გამარჯობა! ვარ ClinicFlow AI კოორდინატორი. დამისვით კითხვა დღევანდელ ვიზიტებზე, No-Show რისკებზე ან დააჭირეთ „AI SMS შეხსენება“-ს.",
@@ -123,12 +137,14 @@ const COPY = {
   },
   EN: {
     appTitle: "ClinicFlow AI",
+    roleStaff: "Staff",
+    rolePatient: "Patient",
     authBadge: "ClinicFlow AI",
     authTitle: "Clinic Schedule & No-Show Risk Workspace",
     authSubtitle:
-      "Clear operational workspace for visit risk scoring, instant waitlist slot recovery, and AI coordination.",
+      "Dedicated staff operations workspace and patient portal for visit confirmation, cancellation, and booking.",
     loginHeading: "Sign in with Email",
-    loginHint: "Enter your email and password to open the clinic workspace.",
+    loginHint: "Choose your workspace (Staff or Patient) and sign in.",
     emailLabel: "Email",
     passwordLabel: "Password",
     invalidEmail: "Please enter a valid email address.",
@@ -157,6 +173,7 @@ const COPY = {
     replacedBy: (name: string) => `Replaced by: ${name}`,
     btnConfirm: "Confirm",
     btnCancelReplace: "Cancel + Waitlist",
+    btnCancelPatient: "Cancel Visit",
     btnAiSms: "AI SMS Reminder",
     addPatientTitle: "Add New Patient",
     addedPrefix: "Added",
@@ -179,6 +196,16 @@ const COPY = {
     addCandidateTitle: "Add Waitlist Candidate",
     matchPlaceholder: "Match %",
     notePlaceholder: "Note (e.g. Ready in 20 mins)",
+    patientPortalTitle: "Patient Space",
+    patientPortalSub: "Select your patient profile to confirm, cancel, or book a new visit.",
+    selectPatientLabel: "Active Patient Profile",
+    myVisitsTitle: "My Appointments",
+    noMyVisits: "No appointments for this patient profile yet.",
+    bookVisitTitle: "Book a New Visit",
+    bookVisitBtn: "Book Visit",
+    bookedNotice: "Appointment booked and added to the schedule.",
+    confirmedNotice: "Appointment confirmed.",
+    cancelledNotice: "Appointment cancelled.",
     aiTitle: "Gemini Coordinator",
     aiGreeting:
       "Hello! I am ClinicFlow AI Coordinator. Ask about today's visits, no-show risks, or click “AI SMS Reminder”.",
@@ -331,6 +358,7 @@ const DEFAULT_WAITLIST: WaitlistEntry[] = [
 export default function Page() {
   const [lang, setLang] = useState<Lang>("KA");
   const [theme, setTheme] = useState<ThemeMode>("LIGHT");
+  const [role, setRole] = useState<PortalRole>("STAFF");
 
   const [userEmail, setUserEmail] = useState<string>("");
   const [emailInput, setEmailInput] = useState<string>("");
@@ -345,7 +373,7 @@ export default function Page() {
   const [logs, setLogs] = useState<string[]>([]);
   const [openLogs, setOpenLogs] = useState<boolean>(false);
 
-  // გასახსნელი პლიუს ფორმა — ახალი პაციენტი განრიგში
+  // Staff: გასახსნელი პლიუს ფორმა — ახალი პაციენტი განრიგში
   const [addFormOpen, setAddFormOpen] = useState<boolean>(false);
   const [patientName, setPatientName] = useState<string>("");
   const [phone, setPhone] = useState<string>("+995 599 00 00 00");
@@ -358,7 +386,7 @@ export default function Page() {
   const [smsConfirmed, setSmsConfirmed] = useState<boolean>(false);
   const [addedBanner, setAddedBanner] = useState<string>("");
 
-  // გასახსნელი პლიუს ფორმა — ახალი კანდიდატი Waitlist-ში
+  // Staff: გასახსნელი პლიუს ფორმა — ახალი კანდიდატი Waitlist-ში
   const [waitlistFormOpen, setWaitlistFormOpen] = useState<boolean>(false);
   const [wlPatient, setWlPatient] = useState<string>("");
   const [wlPhone, setWlPhone] = useState<string>("+995 599 00 00 00");
@@ -367,6 +395,14 @@ export default function Page() {
   const [wlMatch, setWlMatch] = useState<number>(92);
   const [wlNote, setWlNote] = useState<string>("მზადაა სწრაფი ვიზიტისთვის");
   const [wlBanner, setWlBanner] = useState<string>("");
+
+  // Patient: პაციენტის სივრცის სტეიტები
+  const [selectedPatient, setSelectedPatient] = useState<string>("ნინო ბერიძე");
+  const [bookTime, setBookTime] = useState<string>("16:30");
+  const [bookDepartment, setBookDepartment] = useState<string>("კარდიოლოგია");
+  const [bookDoctor, setBookDoctor] = useState<string>("დრ. ლევან მაისურაძე");
+  const [bookPhone, setBookPhone] = useState<string>("+995 599 14 28 90");
+  const [patientNotice, setPatientNotice] = useState<string>("");
 
   // დამალული Gemini აგენტი
   const [aiOpen, setAiOpen] = useState<boolean>(false);
@@ -388,10 +424,12 @@ export default function Page() {
     const savedEmail = window.localStorage.getItem("clinicflow_email");
     const savedLang = window.localStorage.getItem("clinicflow_lang");
     const savedTheme = window.localStorage.getItem("clinicflow_theme");
+    const savedRole = window.localStorage.getItem("clinicflow_role");
 
     if (savedEmail) setUserEmail(savedEmail);
     if (savedLang === "KA" || savedLang === "EN") setLang(savedLang);
     if (savedTheme === "LIGHT" || savedTheme === "DARK") setTheme(savedTheme);
+    if (savedRole === "STAFF" || savedRole === "PATIENT") setRole(savedRole);
     setReady(true);
   }, []);
 
@@ -403,6 +441,12 @@ export default function Page() {
   function toggleTheme(next: ThemeMode) {
     setTheme(next);
     window.localStorage.setItem("clinicflow_theme", next);
+  }
+
+  function switchRole(next: PortalRole) {
+    setRole(next);
+    setPatientNotice("");
+    window.localStorage.setItem("clinicflow_role", next);
   }
 
   function signInWithEmail(e: React.FormEvent) {
@@ -434,6 +478,16 @@ export default function Page() {
     setEmailInput("");
     setPasswordInput("");
   }
+
+  const patientProfiles = useMemo(() => {
+    const names = Array.from(new Set(visits.map((v) => v.patient)));
+    return names.length > 0 ? names : [selectedPatient];
+  }, [visits, selectedPatient]);
+
+  const myVisits = useMemo(
+    () => visits.filter((v) => v.patient === selectedPatient),
+    [visits, selectedPatient]
+  );
 
   const activeVisits = useMemo(
     () => visits.filter((v) => v.status !== "CANCELLED"),
@@ -487,6 +541,7 @@ export default function Page() {
     };
 
     setVisits((prev) => [...prev, created]);
+    setSelectedPatient(created.patient);
     setLogs((prev) => [
       lang === "KA"
         ? `${created.time} — დაემატა ${created.patient} (${created.department}, რისკი ${created.riskScore}%).`
@@ -495,6 +550,37 @@ export default function Page() {
     ]);
     setAddedBanner(`${t.addedPrefix}: ${created.patient} (${created.riskScore}%)`);
     setPatientName("");
+  }
+
+  function bookFromPatientPortal(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanPatient = selectedPatient.trim();
+    if (!cleanPatient) return;
+
+    const risk = computeRiskScore(1, true, 0);
+    const created: Visit = {
+      id: `pt-${Date.now()}`,
+      time: bookTime.trim() || "16:30",
+      patient: cleanPatient,
+      phone: bookPhone.trim() || "+995 599 00 00 00",
+      department: bookDepartment.trim() || t.defaultDept,
+      doctor: bookDoctor.trim() || t.defaultDoctor,
+      fee: 85,
+      leadDays: 1,
+      smsConfirmed: true,
+      pastNoShows: 0,
+      ...risk,
+      status: "CONFIRMED",
+    };
+
+    setVisits((prev) => [...prev, created]);
+    setLogs((prev) => [
+      lang === "KA"
+        ? `[პაციენტი] ${created.time} — ${created.patient}-მა დაჯავშნა ვიზიტი (${created.department}).`
+        : `[Patient] ${created.time} — ${created.patient} booked a visit (${created.department}).`,
+      ...prev,
+    ]);
+    setPatientNotice(t.bookedNotice);
   }
 
   function addWaitlistCandidate(e: React.FormEvent) {
@@ -524,7 +610,7 @@ export default function Page() {
     setWlPatient("");
   }
 
-  function confirmVisit(id: string) {
+  function confirmVisit(id: string, sourceTag = "Staff") {
     setVisits((prev) =>
       prev.map((v) => {
         if (v.id !== id) return v;
@@ -532,6 +618,16 @@ export default function Page() {
         return { ...v, smsConfirmed: true, status: "CONFIRMED", ...updated };
       })
     );
+    const target = visits.find((v) => v.id === id);
+    if (target) {
+      setLogs((prev) => [
+        lang === "KA"
+          ? `[${sourceTag}] ${target.time} — ${target.patient}-ის ვიზიტი დადასტურდა.`
+          : `[${sourceTag}] ${target.time} — Confirmed ${target.patient}'s visit.`,
+        ...prev,
+      ]);
+    }
+    if (sourceTag === "Patient") setPatientNotice(t.confirmedNotice);
   }
 
   function cancelAndReplace(id: string) {
@@ -570,6 +666,22 @@ export default function Page() {
         ...prev,
       ]);
     }
+  }
+
+  function cancelFromPatient(id: string) {
+    const target = visits.find((v) => v.id === id);
+    if (!target || target.status === "CANCELLED") return;
+
+    setVisits((prev) =>
+      prev.map((v) => (v.id === id ? { ...v, status: "CANCELLED" } : v))
+    );
+    setLogs((prev) => [
+      lang === "KA"
+        ? `[პაციენტი] ${target.time} — ${target.patient}-მა გააუქმა საკუთარი ვიზიტი.`
+        : `[Patient] ${target.time} — ${target.patient} cancelled their visit.`,
+      ...prev,
+    ]);
+    setPatientNotice(t.cancelledNotice);
   }
 
   async function requestSms(visit: Visit) {
@@ -640,6 +752,7 @@ export default function Page() {
         body: JSON.stringify({
           mode: "CHAT",
           lang,
+          role,
           prompt: trimmed,
           appointmentsCount: activeVisits.length,
           waitlistCount: waitlist.length,
@@ -698,7 +811,8 @@ export default function Page() {
       const parsed: Visit[] = lines.slice(1).map((line, i) => {
         const cols = line.split(",").map((c) => c.trim());
         const tm = cols[0] || `${15 + i}:00`;
-        const pt = cols[1] || `${lang === "KA" ? "პაციენტი" : "Patient"} ${i + 1}`;
+        const pt =
+          cols[1] || `${lang === "KA" ? "პაციენტი" : "Patient"} ${i + 1}`;
         const dep = cols[2] || t.defaultDept;
         const fm = Number(cols[3]) || 80;
         const days = Number(cols[4]) || 5;
@@ -761,7 +875,9 @@ export default function Page() {
     URL.revokeObjectURL(url);
   }
 
-  const pageBg = isDark ? "bg-[#0C1412] text-[#EBF2F0]" : "bg-[#F7F6F2] text-[#172220]";
+  const pageBg = isDark
+    ? "bg-[#0C1412] text-[#EBF2F0]"
+    : "bg-[#F7F6F2] text-[#172220]";
   const cardBg = isDark
     ? "bg-[#13201D] border-[#233833] text-[#EBF2F0]"
     : "bg-white border-[#E2E6E4] text-[#172220]";
@@ -781,63 +897,83 @@ export default function Page() {
 
   if (!userEmail) {
     return (
-      <div className={`min-h-screen ${pageBg} flex items-center justify-center p-6`}>
-        <div className={`w-full max-w-2xl space-y-6 rounded-3xl border p-8 shadow-sm ${cardBg}`}>
-          <div className="flex items-center justify-between gap-2">
+      <div
+        className={`min-h-screen ${pageBg} flex items-center justify-center p-6`}
+      >
+        <div
+          className={`w-full max-w-2xl space-y-6 rounded-3xl border p-8 shadow-sm ${cardBg}`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* სივრცის არჩევა შესვლამდეც */}
             <div className="flex gap-1 rounded-xl border border-[#28403A] p-1 text-xs font-semibold">
               <button
                 type="button"
-                onClick={() => toggleLang("KA")}
+                onClick={() => switchRole("STAFF")}
                 className={`rounded-lg px-2.5 py-1 ${
-                  lang === "KA"
-                    ? "bg-[#14453D] text-white"
-                    : mutedText
+                  role === "STAFF" ? "bg-[#14453D] text-white" : mutedText
                 }`}
               >
-                ქარ
+                {t.roleStaff}
               </button>
               <button
                 type="button"
-                onClick={() => toggleLang("EN")}
+                onClick={() => switchRole("PATIENT")}
                 className={`rounded-lg px-2.5 py-1 ${
-                  lang === "EN"
-                    ? "bg-[#14453D] text-white"
-                    : mutedText
+                  role === "PATIENT" ? "bg-[#14453D] text-white" : mutedText
                 }`}
               >
-                ENG
+                {t.rolePatient}
               </button>
             </div>
 
-            <div className="flex gap-1 rounded-xl border border-[#28403A] p-1 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => toggleTheme("LIGHT")}
-                className={`rounded-lg px-2.5 py-1 ${
-                  theme === "LIGHT"
-                    ? "bg-[#14453D] text-white"
-                    : mutedText
-                }`}
-              >
-                Light
-              </button>
-              <button
-                type="button"
-                onClick={() => toggleTheme("DARK")}
-                className={`rounded-lg px-2.5 py-1 ${
-                  theme === "DARK"
-                    ? "bg-[#14453D] text-white"
-                    : mutedText
-                }`}
-              >
-                Dark
-              </button>
+            <div className="flex items-center gap-2">
+              <div className="flex gap-1 rounded-xl border border-[#28403A] p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => toggleLang("KA")}
+                  className={`rounded-lg px-2.5 py-1 ${
+                    lang === "KA" ? "bg-[#14453D] text-white" : mutedText
+                  }`}
+                >
+                  ქარ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleLang("EN")}
+                  className={`rounded-lg px-2.5 py-1 ${
+                    lang === "EN" ? "bg-[#14453D] text-white" : mutedText
+                  }`}
+                >
+                  ENG
+                </button>
+              </div>
+
+              <div className="flex gap-1 rounded-xl border border-[#28403A] p-1 text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => toggleTheme("LIGHT")}
+                  className={`rounded-lg px-2.5 py-1 ${
+                    theme === "LIGHT" ? "bg-[#14453D] text-white" : mutedText
+                  }`}
+                >
+                  Light
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleTheme("DARK")}
+                  className={`rounded-lg px-2.5 py-1 ${
+                    theme === "DARK" ? "bg-[#14453D] text-white" : mutedText
+                  }`}
+                >
+                  Dark
+                </button>
+              </div>
             </div>
           </div>
 
           <div className="rounded-2xl bg-[#14453D] p-6 text-white">
             <div className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold tracking-wider uppercase text-emerald-100">
-              {t.authBadge}
+              {t.authBadge} • {role === "STAFF" ? t.roleStaff : t.rolePatient}
             </div>
             <h1 className="mt-3 text-2xl font-bold leading-snug">
               {t.authTitle}
@@ -855,7 +991,9 @@ export default function Page() {
 
             <form onSubmit={signInWithEmail} className="space-y-4">
               <div>
-                <label className={`mb-1 block text-xs font-semibold ${bodyText}`}>
+                <label
+                  className={`mb-1 block text-xs font-semibold ${bodyText}`}
+                >
                   {t.emailLabel}
                 </label>
                 <input
@@ -869,7 +1007,9 @@ export default function Page() {
               </div>
 
               <div>
-                <label className={`mb-1 block text-xs font-semibold ${bodyText}`}>
+                <label
+                  className={`mb-1 block text-xs font-semibold ${bodyText}`}
+                >
                   {t.passwordLabel}
                 </label>
                 <input
@@ -934,10 +1074,40 @@ export default function Page() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* სივრცის გადამრთველი: თანამშრომელი | პაციენტი */}
+            <div
+              className={`flex rounded-xl border p-0.5 text-[11px] font-bold ${
+                isDark
+                  ? "border-[#28403A] bg-[#0C1412]"
+                  : "border-[#D4DBD8] bg-[#FAF9F6]"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => switchRole("STAFF")}
+                className={`rounded-lg px-2.5 py-1 ${
+                  role === "STAFF" ? "bg-[#14453D] text-white" : mutedText
+                }`}
+              >
+                {t.roleStaff}
+              </button>
+              <button
+                type="button"
+                onClick={() => switchRole("PATIENT")}
+                className={`rounded-lg px-2.5 py-1 ${
+                  role === "PATIENT" ? "bg-[#14453D] text-white" : mutedText
+                }`}
+              >
+                {t.rolePatient}
+              </button>
+            </div>
+
             {/* ენის გადამრთველი */}
             <div
               className={`flex rounded-xl border p-0.5 text-[11px] font-bold ${
-                isDark ? "border-[#28403A] bg-[#0C1412]" : "border-[#D4DBD8] bg-[#FAF9F6]"
+                isDark
+                  ? "border-[#28403A] bg-[#0C1412]"
+                  : "border-[#D4DBD8] bg-[#FAF9F6]"
               }`}
             >
               <button
@@ -963,7 +1133,9 @@ export default function Page() {
             {/* Light / Dark გადამრთველი */}
             <div
               className={`flex rounded-xl border p-0.5 text-[11px] font-bold ${
-                isDark ? "border-[#28403A] bg-[#0C1412]" : "border-[#D4DBD8] bg-[#FAF9F6]"
+                isDark
+                  ? "border-[#28403A] bg-[#0C1412]"
+                  : "border-[#D4DBD8] bg-[#FAF9F6]"
               }`}
             >
               <button
@@ -986,33 +1158,37 @@ export default function Page() {
               </button>
             </div>
 
-            <label
-              className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                isDark
-                  ? "border-[#28403A] bg-[#0E1816] text-[#C5D5D0] hover:bg-[#172824]"
-                  : "border-[#D4DBD8] bg-[#FAF9F6] text-[#2E3D3A] hover:bg-[#EFF3F1]"
-              }`}
-            >
-              {t.csvImport}
-              <input
-                type="file"
-                accept=".csv"
-                onChange={importCsv}
-                className="hidden"
-              />
-            </label>
+            {role === "STAFF" && (
+              <>
+                <label
+                  className={`cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                    isDark
+                      ? "border-[#28403A] bg-[#0E1816] text-[#C5D5D0] hover:bg-[#172824]"
+                      : "border-[#D4DBD8] bg-[#FAF9F6] text-[#2E3D3A] hover:bg-[#EFF3F1]"
+                  }`}
+                >
+                  {t.csvImport}
+                  <input
+                    type="file"
+                    accept=".csv"
+                    onChange={importCsv}
+                    className="hidden"
+                  />
+                </label>
 
-            <button
-              type="button"
-              onClick={exportCsv}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                isDark
-                  ? "border-[#28403A] bg-[#0E1816] text-[#C5D5D0] hover:bg-[#172824]"
-                  : "border-[#D4DBD8] bg-[#FAF9F6] text-[#2E3D3A] hover:bg-[#EFF3F1]"
-              }`}
-            >
-              {t.csvExport}
-            </button>
+                <button
+                  type="button"
+                  onClick={exportCsv}
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                    isDark
+                      ? "border-[#28403A] bg-[#0E1816] text-[#C5D5D0] hover:bg-[#172824]"
+                      : "border-[#D4DBD8] bg-[#FAF9F6] text-[#2E3D3A] hover:bg-[#EFF3F1]"
+                  }`}
+                >
+                  {t.csvExport}
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -1026,536 +1202,750 @@ export default function Page() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-6 p-6">
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className={`rounded-2xl border p-4 ${cardBg}`}>
-            <div className={`text-xs font-medium ${mutedText}`}>
-              {t.kpiScheduled}
-            </div>
-            <div className="mt-1.5 text-2xl font-bold">{totalScheduledGel} ₾</div>
-            <div className={`mt-1 text-[11px] ${mutedText}`}>
-              {t.kpiActiveVisits(activeVisits.length)}
-            </div>
-          </div>
+        {role === "STAFF" ? (
+          <>
+            {/* თანამშრომლების სივრცე */}
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className={`rounded-2xl border p-4 ${cardBg}`}>
+                <div className={`text-xs font-medium ${mutedText}`}>
+                  {t.kpiScheduled}
+                </div>
+                <div className="mt-1.5 text-2xl font-bold">
+                  {totalScheduledGel} ₾
+                </div>
+                <div className={`mt-1 text-[11px] ${mutedText}`}>
+                  {t.kpiActiveVisits(activeVisits.length)}
+                </div>
+              </div>
 
-          <div
-            className={`rounded-2xl border p-4 ${
-              isDark ? "border-rose-500/35 bg-[#13201D]" : "border-rose-200 bg-white"
-            }`}
-          >
-            <div className="text-xs font-medium text-rose-500">
-              {t.kpiHighRisk}
-            </div>
-            <div className="mt-1.5 text-2xl font-bold text-rose-500">
-              {highRiskGel} ₾
-            </div>
-            <div className="mt-1 text-[11px] text-rose-400">
-              {t.kpiHighCount(highRiskVisits.length)}
-            </div>
-          </div>
-
-          <div
-            className={`rounded-2xl border p-4 ${
-              isDark
-                ? "border-[#275247] bg-[#102621]"
-                : "border-[#BBD8D1] bg-[#EDF6F3]"
-            }`}
-          >
-            <div
-              className={`text-xs font-semibold ${
-                isDark ? "text-[#62D2B7]" : "text-[#14453D]"
-              }`}
-            >
-              {t.kpiProtected}
-            </div>
-            <div
-              className={`mt-1.5 text-2xl font-bold ${
-                isDark ? "text-[#7CE0C7]" : "text-[#14453D]"
-              }`}
-            >
-              {protectedRevenue} ₾
-            </div>
-            <div
-              className={`mt-1 text-[11px] ${
-                isDark ? "text-[#8DC4B7]" : "text-[#226459]"
-              }`}
-            >
-              {t.kpiProtectedSub}
-            </div>
-          </div>
-
-          <div className={`rounded-2xl border p-4 ${cardBg}`}>
-            <div className={`text-xs font-medium ${mutedText}`}>
-              {t.kpiWaitlist}
-            </div>
-            <div className="mt-1.5 text-2xl font-bold">
-              {t.kpiWaitlistCount(waitlist.length)}
-            </div>
-            <div className={`mt-1 text-[11px] ${mutedText}`}>
-              {t.kpiWaitlistSub}
-            </div>
-          </div>
-        </section>
-
-        {/* ორი სვეტი გვერდიგვერდ */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-          <section className={`space-y-4 rounded-2xl border p-5 lg:col-span-7 ${cardBg}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-bold">{t.scheduleTitle}</h2>
               <div
-                className={`flex gap-1 rounded-xl p-1 text-[11px] ${
-                  isDark ? "bg-[#0C1412]" : "bg-[#F2F4F3]"
+                className={`rounded-2xl border p-4 ${
+                  isDark
+                    ? "border-rose-500/35 bg-[#13201D]"
+                    : "border-rose-200 bg-white"
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => setFilter("ALL")}
-                  className={`rounded-lg px-2.5 py-1 font-semibold ${
-                    filter === "ALL"
-                      ? isDark
-                        ? "bg-[#1A2F2A] text-[#68D3B8]"
-                        : "bg-white text-[#14453D]"
-                      : mutedText
-                  }`}
-                >
-                  {t.filterAll}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilter("HIGH")}
-                  className={`rounded-lg px-2.5 py-1 font-semibold ${
-                    filter === "HIGH"
-                      ? isDark
-                        ? "bg-[#2E181B] text-rose-400"
-                        : "bg-white text-rose-700"
-                      : mutedText
-                  }`}
-                >
-                  {t.filterHigh}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilter("CONFIRMED")}
-                  className={`rounded-lg px-2.5 py-1 font-semibold ${
-                    filter === "CONFIRMED"
-                      ? isDark
-                        ? "bg-[#1A2F2A] text-[#68D3B8]"
-                        : "bg-white text-[#14453D]"
-                      : mutedText
-                  }`}
-                >
-                  {t.filterConfirmed}
-                </button>
+                <div className="text-xs font-medium text-rose-500">
+                  {t.kpiHighRisk}
+                </div>
+                <div className="mt-1.5 text-2xl font-bold text-rose-500">
+                  {highRiskGel} ₾
+                </div>
+                <div className="mt-1 text-[11px] text-rose-400">
+                  {t.kpiHighCount(highRiskVisits.length)}
+                </div>
               </div>
-            </div>
 
-            <div className="space-y-3">
-              {visibleVisits.map((v) => {
-                const factors = getRiskFactors(v, lang);
-                return (
+              <div
+                className={`rounded-2xl border p-4 ${
+                  isDark
+                    ? "border-[#275247] bg-[#102621]"
+                    : "border-[#BBD8D1] bg-[#EDF6F3]"
+                }`}
+              >
+                <div
+                  className={`text-xs font-semibold ${
+                    isDark ? "text-[#62D2B7]" : "text-[#14453D]"
+                  }`}
+                >
+                  {t.kpiProtected}
+                </div>
+                <div
+                  className={`mt-1.5 text-2xl font-bold ${
+                    isDark ? "text-[#7CE0C7]" : "text-[#14453D]"
+                  }`}
+                >
+                  {protectedRevenue} ₾
+                </div>
+                <div
+                  className={`mt-1 text-[11px] ${
+                    isDark ? "text-[#8DC4B7]" : "text-[#226459]"
+                  }`}
+                >
+                  {t.kpiProtectedSub}
+                </div>
+              </div>
+
+              <div className={`rounded-2xl border p-4 ${cardBg}`}>
+                <div className={`text-xs font-medium ${mutedText}`}>
+                  {t.kpiWaitlist}
+                </div>
+                <div className="mt-1.5 text-2xl font-bold">
+                  {t.kpiWaitlistCount(waitlist.length)}
+                </div>
+                <div className={`mt-1 text-[11px] ${mutedText}`}>
+                  {t.kpiWaitlistSub}
+                </div>
+              </div>
+            </section>
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+              <section
+                className={`space-y-4 rounded-2xl border p-5 lg:col-span-7 ${cardBg}`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold">{t.scheduleTitle}</h2>
                   <div
-                    key={v.id}
-                    className={`space-y-2.5 rounded-xl border p-3.5 ${subCardBg}`}
+                    className={`flex gap-1 rounded-xl p-1 text-[11px] ${
+                      isDark ? "bg-[#0C1412]" : "bg-[#F2F4F3]"
+                    }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="rounded-md bg-[#14453D] px-2 py-0.5 font-mono text-xs font-semibold text-white">
-                            {v.time}
+                    <button
+                      type="button"
+                      onClick={() => setFilter("ALL")}
+                      className={`rounded-lg px-2.5 py-1 font-semibold ${
+                        filter === "ALL"
+                          ? isDark
+                            ? "bg-[#1A2F2A] text-[#68D3B8]"
+                            : "bg-white text-[#14453D]"
+                          : mutedText
+                      }`}
+                    >
+                      {t.filterAll}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilter("HIGH")}
+                      className={`rounded-lg px-2.5 py-1 font-semibold ${
+                        filter === "HIGH"
+                          ? isDark
+                            ? "bg-[#2E181B] text-rose-400"
+                            : "bg-white text-rose-700"
+                          : mutedText
+                      }`}
+                    >
+                      {t.filterHigh}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFilter("CONFIRMED")}
+                      className={`rounded-lg px-2.5 py-1 font-semibold ${
+                        filter === "CONFIRMED"
+                          ? isDark
+                            ? "bg-[#1A2F2A] text-[#68D3B8]"
+                            : "bg-white text-[#14453D]"
+                          : mutedText
+                      }`}
+                    >
+                      {t.filterConfirmed}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  {visibleVisits.map((v) => {
+                    const factors = getRiskFactors(v, lang);
+                    return (
+                      <div
+                        key={v.id}
+                        className={`space-y-2.5 rounded-xl border p-3.5 ${subCardBg}`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="rounded-md bg-[#14453D] px-2 py-0.5 font-mono text-xs font-semibold text-white">
+                                {v.time}
+                              </span>
+                              <span className="text-sm font-bold">
+                                {v.patient}
+                              </span>
+                            </div>
+                            <div className={`mt-1 text-xs ${bodyText}`}>
+                              {v.department} • {v.doctor} •{" "}
+                              <span className="font-semibold">{v.fee} ₾</span>
+                            </div>
+                            <div className={`text-[11px] ${mutedText}`}>
+                              {v.phone} •{" "}
+                              {v.status === "CONFIRMED"
+                                ? t.statusConfirmed
+                                : v.status === "CANCELLED"
+                                  ? t.statusCancelled
+                                  : t.statusScheduled}
+                            </div>
+                          </div>
+
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                              v.riskLevel === "HIGH"
+                                ? "bg-rose-500/15 text-rose-500"
+                                : v.riskLevel === "MEDIUM"
+                                  ? "bg-amber-500/15 text-amber-500"
+                                  : "bg-emerald-500/15 text-emerald-500"
+                            }`}
+                          >
+                            {v.riskScore}% ({v.riskLevel})
                           </span>
-                          <span className="text-sm font-bold">{v.patient}</span>
                         </div>
-                        <div className={`mt-1 text-xs ${bodyText}`}>
-                          {v.department} • {v.doctor} •{" "}
-                          <span className="font-semibold">{v.fee} ₾</span>
+
+                        <div
+                          className={`h-1.5 w-full overflow-hidden rounded-full ${
+                            isDark ? "bg-[#20332E]" : "bg-[#E3E7E5]"
+                          }`}
+                        >
+                          <div
+                            className={`h-full ${
+                              v.riskLevel === "HIGH"
+                                ? "bg-rose-500"
+                                : v.riskLevel === "MEDIUM"
+                                  ? "bg-amber-500"
+                                  : "bg-emerald-500"
+                            }`}
+                            style={{ width: `${v.riskScore}%` }}
+                          />
                         </div>
-                        <div className={`text-[11px] ${mutedText}`}>
-                          {v.phone} •{" "}
+
+                        <div className="flex flex-wrap gap-1">
+                          {factors.map((f, i) => (
+                            <span
+                              key={i}
+                              className={`rounded border px-2 py-0.5 text-[10px] ${
+                                isDark
+                                  ? "border-[#233833] bg-[#13201D] text-[#B6C8C3]"
+                                  : "border-[#E5E9E7] bg-white text-[#465552]"
+                              }`}
+                            >
+                              {f}
+                            </span>
+                          ))}
+                        </div>
+
+                        {v.status === "CANCELLED" ? (
+                          <div className="rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-xs font-semibold text-rose-500">
+                            {t.statusCancelled}
+                            {v.replacedBy
+                              ? ` • ${t.replacedBy(v.replacedBy)}`
+                              : ""}
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5 pt-0.5">
+                            {v.status !== "CONFIRMED" && (
+                              <button
+                                type="button"
+                                onClick={() => confirmVisit(v.id, "Staff")}
+                                className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                                  isDark
+                                    ? "bg-[#193831] text-[#68D3B8] hover:bg-[#21473E]"
+                                    : "bg-[#E6F2EE] text-[#14453D] hover:bg-[#D4E9E2]"
+                                }`}
+                              >
+                                {t.btnConfirm}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => cancelAndReplace(v.id)}
+                              className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                                isDark
+                                  ? "border-[#28403A] bg-[#13201D] text-[#C5D5D0] hover:bg-[#1B2C28]"
+                                  : "border-[#D4DBD8] bg-white text-[#2E3D3A] hover:bg-[#F2F4F3]"
+                              }`}
+                            >
+                              {t.btnCancelReplace}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => requestSms(v)}
+                              className="rounded-lg bg-[#14453D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1A5A4F]"
+                            >
+                              {t.btnAiSms}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* გასახსნელი პლიუს განყოფილება: ახალი პაციენტის დამატება */}
+                <div
+                  className={`rounded-2xl border p-3.5 text-xs ${plusBoxStyle}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setAddFormOpen((prev) => !prev)}
+                      className={`flex items-center gap-2 font-bold ${
+                        isDark ? "text-[#68D3B8]" : "text-[#14453D]"
+                      }`}
+                    >
+                      <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#14453D] text-sm font-bold text-white">
+                        {addFormOpen ? "−" : "+"}
+                      </span>
+                      <span>{t.addPatientTitle}</span>
+                    </button>
+
+                    {addedBanner && (
+                      <span
+                        className={`font-semibold ${
+                          isDark ? "text-[#68D3B8]" : "text-[#14453D]"
+                        }`}
+                      >
+                        {addedBanner}
+                      </span>
+                    )}
+                  </div>
+
+                  {addFormOpen && (
+                    <form onSubmit={addVisit} className="mt-3 space-y-2.5">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          required
+                          value={patientName}
+                          onChange={(e) => setPatientName(e.target.value)}
+                          placeholder={t.namePlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="text"
+                          value={phone}
+                          onChange={(e) => setPhone(e.target.value)}
+                          placeholder={t.phonePlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={time}
+                          onChange={(e) => setTime(e.target.value)}
+                          placeholder={t.timePlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="text"
+                          value={department}
+                          onChange={(e) => setDepartment(e.target.value)}
+                          placeholder={t.deptPlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="number"
+                          value={fee}
+                          onChange={(e) => setFee(Number(e.target.value))}
+                          placeholder={t.feePlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={doctor}
+                          onChange={(e) => setDoctor(e.target.value)}
+                          placeholder={t.doctorPlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={leadDays}
+                          onChange={(e) => setLeadDays(Number(e.target.value))}
+                          placeholder={t.daysPlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          value={pastNoShows}
+                          onChange={(e) =>
+                            setPastNoShows(Number(e.target.value))
+                          }
+                          placeholder={t.noShowsPlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between pt-1">
+                        <label
+                          className={`flex items-center gap-1.5 ${bodyText}`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={smsConfirmed}
+                            onChange={(e) => setSmsConfirmed(e.target.checked)}
+                            className="accent-[#14453D]"
+                          />
+                          {t.smsConfirmedLabel}
+                        </label>
+
+                        <button
+                          type="submit"
+                          className="rounded-xl bg-[#14453D] px-3.5 py-1.5 font-semibold text-white hover:bg-[#1A5A4F]"
+                        >
+                          {t.addBtn}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setOpenLogs((p) => !p)}
+                    className={`text-xs font-semibold underline ${
+                      isDark ? "text-[#68D3B8]" : "text-[#14453D]"
+                    }`}
+                  >
+                    {openLogs ? t.hideLogs : t.showLogs(logs.length)}
+                  </button>
+                  {openLogs && (
+                    <ul
+                      className={`mt-2 space-y-1 rounded-xl border p-3 text-xs ${subCardBg} ${bodyText}`}
+                    >
+                      {logs.length === 0 ? (
+                        <li>{t.emptyLogs}</li>
+                      ) : (
+                        logs.map((item, idx) => <li key={idx}>• {item}</li>)
+                      )}
+                    </ul>
+                  )}
+                </div>
+              </section>
+
+              <section
+                className={`space-y-3.5 rounded-2xl border p-5 lg:col-span-5 ${cardBg}`}
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold">
+                    {t.waitlistTitle(waitlist.length)}
+                  </h2>
+                  <span className={`text-[11px] ${mutedText}`}>
+                    {t.waitlistBadge}
+                  </span>
+                </div>
+                <p className={`text-xs ${mutedText}`}>{t.waitlistDesc}</p>
+
+                <div className="space-y-3">
+                  {waitlist.map((w) => (
+                    <div
+                      key={w.id}
+                      className={`space-y-1.5 rounded-xl border p-3.5 ${subCardBg}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold">{w.patient}</span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            isDark
+                              ? "bg-[#193831] text-[#68D3B8]"
+                              : "bg-[#E6F2EE] text-[#14453D]"
+                          }`}
+                        >
+                          {w.match}%
+                        </span>
+                      </div>
+                      <div className={`text-xs ${bodyText}`}>
+                        {w.department} • {w.fee} ₾
+                      </div>
+                      <div className={`text-[11px] ${mutedText}`}>{w.phone}</div>
+                      <div
+                        className={`rounded-lg border px-2.5 py-1 text-[11px] ${
+                          isDark
+                            ? "border-[#233833] bg-[#13201D] text-[#B6C8C3]"
+                            : "border-[#E5E9E7] bg-white text-[#465552]"
+                        }`}
+                      >
+                        {w.note}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* გასახსნელი პლიუს განყოფილება: ახალი კანდიდატი Waitlist-ში */}
+                <div
+                  className={`rounded-2xl border p-3.5 text-xs ${plusBoxStyle}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setWaitlistFormOpen((prev) => !prev)}
+                      className={`flex items-center gap-2 font-bold ${
+                        isDark ? "text-[#68D3B8]" : "text-[#14453D]"
+                      }`}
+                    >
+                      <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#14453D] text-sm font-bold text-white">
+                        {waitlistFormOpen ? "−" : "+"}
+                      </span>
+                      <span>{t.addCandidateTitle}</span>
+                    </button>
+
+                    {wlBanner && (
+                      <span
+                        className={`font-semibold ${
+                          isDark ? "text-[#68D3B8]" : "text-[#14453D]"
+                        }`}
+                      >
+                        {wlBanner}
+                      </span>
+                    )}
+                  </div>
+
+                  {waitlistFormOpen && (
+                    <form
+                      onSubmit={addWaitlistCandidate}
+                      className="mt-3 space-y-2.5"
+                    >
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          type="text"
+                          required
+                          value={wlPatient}
+                          onChange={(e) => setWlPatient(e.target.value)}
+                          placeholder={t.namePlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="text"
+                          value={wlPhone}
+                          onChange={(e) => setWlPhone(e.target.value)}
+                          placeholder={t.phonePlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <input
+                          type="text"
+                          value={wlDepartment}
+                          onChange={(e) => setWlDepartment(e.target.value)}
+                          placeholder={t.deptPlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="number"
+                          value={wlFee}
+                          onChange={(e) => setWlFee(Number(e.target.value))}
+                          placeholder={t.feePlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={wlMatch}
+                          onChange={(e) => setWlMatch(Number(e.target.value))}
+                          placeholder={t.matchPlaceholder}
+                          className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                        />
+                      </div>
+
+                      <input
+                        type="text"
+                        value={wlNote}
+                        onChange={(e) => setWlNote(e.target.value)}
+                        placeholder={t.notePlaceholder}
+                        className={`w-full rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                      />
+
+                      <div className="flex justify-end pt-1">
+                        <button
+                          type="submit"
+                          className="rounded-xl bg-[#14453D] px-3.5 py-1.5 font-semibold text-white hover:bg-[#1A5A4F]"
+                        >
+                          {t.addBtn}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </div>
+              </section>
+            </div>
+          </>
+        ) : (
+          /* ცალკე პაციენტის სივრცე */
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+            <section
+              className={`space-y-4 rounded-2xl border p-5 lg:col-span-7 ${cardBg}`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold">
+                    {t.patientPortalTitle}
+                  </h2>
+                  <p className={`text-xs ${mutedText}`}>{t.patientPortalSub}</p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <label className={`text-xs font-semibold ${bodyText}`}>
+                    {t.selectPatientLabel}:
+                  </label>
+                  <select
+                    value={selectedPatient}
+                    onChange={(e) => {
+                      setSelectedPatient(e.target.value);
+                      setPatientNotice("");
+                    }}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold focus:outline-none ${inputStyle}`}
+                  >
+                    {patientProfiles.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {patientNotice && (
+                <div
+                  className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${plusBoxStyle} ${
+                    isDark ? "text-[#68D3B8]" : "text-[#14453D]"
+                  }`}
+                >
+                  {patientNotice}
+                </div>
+              )}
+
+              <h3 className="text-sm font-bold">{t.myVisitsTitle}</h3>
+
+              <div className="space-y-3">
+                {myVisits.length === 0 ? (
+                  <div
+                    className={`rounded-xl border p-4 text-xs ${subCardBg} ${mutedText}`}
+                  >
+                    {t.noMyVisits}
+                  </div>
+                ) : (
+                  myVisits.map((v) => (
+                    <div
+                      key={v.id}
+                      className={`space-y-2.5 rounded-xl border p-4 ${subCardBg}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="rounded-md bg-[#14453D] px-2 py-0.5 font-mono text-xs font-semibold text-white">
+                              {v.time}
+                            </span>
+                            <span className="text-sm font-bold">
+                              {v.department}
+                            </span>
+                          </div>
+                          <div className={`mt-1 text-xs ${bodyText}`}>
+                            {v.doctor} • {v.fee} ₾ • {v.phone}
+                          </div>
+                        </div>
+
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            v.status === "CONFIRMED"
+                              ? "bg-emerald-500/15 text-emerald-500"
+                              : v.status === "CANCELLED"
+                                ? "bg-rose-500/15 text-rose-500"
+                                : "bg-amber-500/15 text-amber-500"
+                          }`}
+                        >
                           {v.status === "CONFIRMED"
                             ? t.statusConfirmed
                             : v.status === "CANCELLED"
                               ? t.statusCancelled
                               : t.statusScheduled}
-                        </div>
-                      </div>
-
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          v.riskLevel === "HIGH"
-                            ? "bg-rose-500/15 text-rose-500"
-                            : v.riskLevel === "MEDIUM"
-                              ? "bg-amber-500/15 text-amber-500"
-                              : "bg-emerald-500/15 text-emerald-500"
-                        }`}
-                      >
-                        {v.riskScore}% ({v.riskLevel})
-                      </span>
-                    </div>
-
-                    <div
-                      className={`h-1.5 w-full overflow-hidden rounded-full ${
-                        isDark ? "bg-[#20332E]" : "bg-[#E3E7E5]"
-                      }`}
-                    >
-                      <div
-                        className={`h-full ${
-                          v.riskLevel === "HIGH"
-                            ? "bg-rose-500"
-                            : v.riskLevel === "MEDIUM"
-                              ? "bg-amber-500"
-                              : "bg-emerald-500"
-                        }`}
-                        style={{ width: `${v.riskScore}%` }}
-                      />
-                    </div>
-
-                    <div className="flex flex-wrap gap-1">
-                      {factors.map((f, i) => (
-                        <span
-                          key={i}
-                          className={`rounded border px-2 py-0.5 text-[10px] ${
-                            isDark
-                              ? "border-[#233833] bg-[#13201D] text-[#B6C8C3]"
-                              : "border-[#E5E9E7] bg-white text-[#465552]"
-                          }`}
-                        >
-                          {f}
                         </span>
-                      ))}
-                    </div>
-
-                    {v.status === "CANCELLED" ? (
-                      <div className="rounded-lg bg-rose-500/15 px-2.5 py-1.5 text-xs font-semibold text-rose-500">
-                        {t.statusCancelled}
-                        {v.replacedBy ? ` • ${t.replacedBy(v.replacedBy)}` : ""}
                       </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {v.status !== "CONFIRMED" && (
+
+                      {v.status !== "CANCELLED" && (
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          {v.status !== "CONFIRMED" && (
+                            <button
+                              type="button"
+                              onClick={() => confirmVisit(v.id, "Patient")}
+                              className="rounded-xl bg-[#14453D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#1A5A4F]"
+                            >
+                              {t.btnConfirm}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            onClick={() => confirmVisit(v.id)}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                              isDark
-                                ? "bg-[#193831] text-[#68D3B8] hover:bg-[#21473E]"
-                                : "bg-[#E6F2EE] text-[#14453D] hover:bg-[#D4E9E2]"
-                            }`}
+                            onClick={() => cancelFromPatient(v.id)}
+                            className="rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/20"
                           >
-                            {t.btnConfirm}
+                            {t.btnCancelPatient}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => cancelAndReplace(v.id)}
-                          className={`rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                            isDark
-                              ? "border-[#28403A] bg-[#13201D] text-[#C5D5D0] hover:bg-[#1B2C28]"
-                              : "border-[#D4DBD8] bg-white text-[#2E3D3A] hover:bg-[#F2F4F3]"
-                          }`}
-                        >
-                          {t.btnCancelReplace}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => requestSms(v)}
-                          className="rounded-lg bg-[#14453D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#1A5A4F]"
-                        >
-                          {t.btnAiSms}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* გასახსნელი პლიუს განყოფილება: ახალი პაციენტის დამატება */}
-            <div className={`rounded-2xl border p-3.5 text-xs ${plusBoxStyle}`}>
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setAddFormOpen((prev) => !prev)}
-                  className={`flex items-center gap-2 font-bold ${
-                    isDark ? "text-[#68D3B8]" : "text-[#14453D]"
-                  }`}
-                >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#14453D] text-sm font-bold text-white">
-                    {addFormOpen ? "−" : "+"}
-                  </span>
-                  <span>{t.addPatientTitle}</span>
-                </button>
-
-                {addedBanner && (
-                  <span
-                    className={`font-semibold ${
-                      isDark ? "text-[#68D3B8]" : "text-[#14453D]"
-                    }`}
-                  >
-                    {addedBanner}
-                  </span>
+                        </div>
+                      )}
+                    </div>
+                  ))
                 )}
               </div>
+            </section>
 
-              {addFormOpen && (
-                <form onSubmit={addVisit} className="mt-3 space-y-2.5">
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      required
-                      value={patientName}
-                      onChange={(e) => setPatientName(e.target.value)}
-                      placeholder={t.namePlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="text"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder={t.phonePlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={time}
-                      onChange={(e) => setTime(e.target.value)}
-                      placeholder={t.timePlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="text"
-                      value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      placeholder={t.deptPlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="number"
-                      value={fee}
-                      onChange={(e) => setFee(Number(e.target.value))}
-                      placeholder={t.feePlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={doctor}
-                      onChange={(e) => setDoctor(e.target.value)}
-                      placeholder={t.doctorPlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      value={leadDays}
-                      onChange={(e) => setLeadDays(Number(e.target.value))}
-                      placeholder={t.daysPlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      value={pastNoShows}
-                      onChange={(e) => setPastNoShows(Number(e.target.value))}
-                      placeholder={t.noShowsPlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between pt-1">
-                    <label className={`flex items-center gap-1.5 ${bodyText}`}>
-                      <input
-                        type="checkbox"
-                        checked={smsConfirmed}
-                        onChange={(e) => setSmsConfirmed(e.target.checked)}
-                        className="accent-[#14453D]"
-                      />
-                      {t.smsConfirmedLabel}
-                    </label>
-
-                    <button
-                      type="submit"
-                      className="rounded-xl bg-[#14453D] px-3.5 py-1.5 font-semibold text-white hover:bg-[#1A5A4F]"
-                    >
-                      {t.addBtn}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-
-            <div>
-              <button
-                type="button"
-                onClick={() => setOpenLogs((p) => !p)}
-                className={`text-xs font-semibold underline ${
-                  isDark ? "text-[#68D3B8]" : "text-[#14453D]"
-                }`}
-              >
-                {openLogs ? t.hideLogs : t.showLogs(logs.length)}
-              </button>
-              {openLogs && (
-                <ul
-                  className={`mt-2 space-y-1 rounded-xl border p-3 text-xs ${subCardBg} ${bodyText}`}
-                >
-                  {logs.length === 0 ? (
-                    <li>{t.emptyLogs}</li>
-                  ) : (
-                    logs.map((item, idx) => <li key={idx}>• {item}</li>)
-                  )}
-                </ul>
-              )}
-            </div>
-          </section>
-
-          <section className={`space-y-3.5 rounded-2xl border p-5 lg:col-span-5 ${cardBg}`}>
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold">{t.waitlistTitle(waitlist.length)}</h2>
-              <span className={`text-[11px] ${mutedText}`}>{t.waitlistBadge}</span>
-            </div>
-            <p className={`text-xs ${mutedText}`}>{t.waitlistDesc}</p>
-
-            <div className="space-y-3">
-              {waitlist.map((w) => (
-                <div
-                  key={w.id}
-                  className={`space-y-1.5 rounded-xl border p-3.5 ${subCardBg}`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold">{w.patient}</span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                        isDark
-                          ? "bg-[#193831] text-[#68D3B8]"
-                          : "bg-[#E6F2EE] text-[#14453D]"
-                      }`}
-                    >
-                      {w.match}%
-                    </span>
-                  </div>
-                  <div className={`text-xs ${bodyText}`}>
-                    {w.department} • {w.fee} ₾
-                  </div>
-                  <div className={`text-[11px] ${mutedText}`}>{w.phone}</div>
-                  <div
-                    className={`rounded-lg border px-2.5 py-1 text-[11px] ${
-                      isDark
-                        ? "border-[#233833] bg-[#13201D] text-[#B6C8C3]"
-                        : "border-[#E5E9E7] bg-white text-[#465552]"
-                    }`}
-                  >
-                    {w.note}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* გასახსნელი პლიუს განყოფილება: ახალი კანდიდატი Waitlist-ში */}
-            <div className={`rounded-2xl border p-3.5 text-xs ${plusBoxStyle}`}>
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setWaitlistFormOpen((prev) => !prev)}
-                  className={`flex items-center gap-2 font-bold ${
-                    isDark ? "text-[#68D3B8]" : "text-[#14453D]"
-                  }`}
-                >
-                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#14453D] text-sm font-bold text-white">
-                    {waitlistFormOpen ? "−" : "+"}
-                  </span>
-                  <span>{t.addCandidateTitle}</span>
-                </button>
-
-                {wlBanner && (
-                  <span
-                    className={`font-semibold ${
-                      isDark ? "text-[#68D3B8]" : "text-[#14453D]"
-                    }`}
-                  >
-                    {wlBanner}
-                  </span>
-                )}
-              </div>
-
-              {waitlistFormOpen && (
-                <form
-                  onSubmit={addWaitlistCandidate}
-                  className="mt-3 space-y-2.5"
-                >
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <input
-                      type="text"
-                      required
-                      value={wlPatient}
-                      onChange={(e) => setWlPatient(e.target.value)}
-                      placeholder={t.namePlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="text"
-                      value={wlPhone}
-                      onChange={(e) => setWlPhone(e.target.value)}
-                      placeholder={t.phonePlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={wlDepartment}
-                      onChange={(e) => setWlDepartment(e.target.value)}
-                      placeholder={t.deptPlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="number"
-                      value={wlFee}
-                      onChange={(e) => setWlFee(Number(e.target.value))}
-                      placeholder={t.feePlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={wlMatch}
-                      onChange={(e) => setWlMatch(Number(e.target.value))}
-                      placeholder={t.matchPlaceholder}
-                      className={`rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
-                    />
-                  </div>
-
+            <section
+              className={`space-y-4 rounded-2xl border p-5 lg:col-span-5 ${cardBg}`}
+            >
+              <h2 className="text-sm font-bold">{t.bookVisitTitle}</h2>
+              <form onSubmit={bookFromPatientPortal} className="space-y-3 text-xs">
+                <div>
+                  <label className={`mb-1 block font-semibold ${bodyText}`}>
+                    {t.timePlaceholder}
+                  </label>
                   <input
                     type="text"
-                    value={wlNote}
-                    onChange={(e) => setWlNote(e.target.value)}
-                    placeholder={t.notePlaceholder}
-                    className={`w-full rounded-lg border px-2.5 py-1.5 ${inputStyle}`}
+                    value={bookTime}
+                    onChange={(e) => setBookTime(e.target.value)}
+                    placeholder="16:30"
+                    className={`w-full rounded-xl border px-3 py-2 ${inputStyle}`}
                   />
+                </div>
 
-                  <div className="flex justify-end pt-1">
-                    <button
-                      type="submit"
-                      className="rounded-xl bg-[#14453D] px-3.5 py-1.5 font-semibold text-white hover:bg-[#1A5A4F]"
-                    >
-                      {t.addBtn}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </section>
-        </div>
+                <div>
+                  <label className={`mb-1 block font-semibold ${bodyText}`}>
+                    {t.deptPlaceholder}
+                  </label>
+                  <input
+                    type="text"
+                    value={bookDepartment}
+                    onChange={(e) => setBookDepartment(e.target.value)}
+                    placeholder={t.deptPlaceholder}
+                    className={`w-full rounded-xl border px-3 py-2 ${inputStyle}`}
+                  />
+                </div>
+
+                <div>
+                  <label className={`mb-1 block font-semibold ${bodyText}`}>
+                    {t.doctorPlaceholder}
+                  </label>
+                  <input
+                    type="text"
+                    value={bookDoctor}
+                    onChange={(e) => setBookDoctor(e.target.value)}
+                    placeholder={t.doctorPlaceholder}
+                    className={`w-full rounded-xl border px-3 py-2 ${inputStyle}`}
+                  />
+                </div>
+
+                <div>
+                  <label className={`mb-1 block font-semibold ${bodyText}`}>
+                    {t.phonePlaceholder}
+                  </label>
+                  <input
+                    type="text"
+                    value={bookPhone}
+                    onChange={(e) => setBookPhone(e.target.value)}
+                    placeholder={t.phonePlaceholder}
+                    className={`w-full rounded-xl border px-3 py-2 ${inputStyle}`}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full rounded-xl bg-[#14453D] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1A5A4F]"
+                >
+                  {t.bookVisitBtn}
+                </button>
+              </form>
+            </section>
+          </div>
+        )}
       </main>
 
       {/* დამალული Gemini აგენტი — პატარა AI ლოგოს ნიშნით კუთხეში */}
       <div className="fixed bottom-5 right-5 z-30 flex flex-col items-end gap-3">
         {aiOpen && (
-          <section className={`w-[340px] sm:w-[380px] rounded-2xl border p-4 shadow-xl ${cardBg}`}>
+          <section
+            className={`w-[340px] sm:w-[380px] rounded-2xl border p-4 shadow-xl ${cardBg}`}
+          >
             <div
               className={`flex items-center justify-between border-b pb-2.5 ${
                 isDark ? "border-[#233833]" : "border-[#E5E9E7]"
@@ -1613,7 +2003,9 @@ export default function Page() {
                 >
                   <p className="whitespace-pre-wrap">{m.text}</p>
                   {m.role === "assistant" && m.source && (
-                    <div className={`mt-1 font-mono text-[9px] uppercase ${mutedText}`}>
+                    <div
+                      className={`mt-1 font-mono text-[9px] uppercase ${mutedText}`}
+                    >
                       {m.source}
                     </div>
                   )}
