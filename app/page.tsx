@@ -52,8 +52,11 @@ const COPY = {
     authTitle: "კლინიკის განრიგისა და No-Show რისკების პლატფორმა",
     authSubtitle:
       "ცალკე სამუშაო სივრცე კლინიკის თანამშრომლებისთვის და პაციენტის პორტალი ვიზიტების მართვისთვის.",
-    loginHeading: "შესვლა ელფოსტით",
-    loginHint: "აირჩიეთ სივრცე (თანამშრომელი ან პაციენტი) და შედით პანელში.",
+    loginHeading: "შესვლა",
+    loginHint: "შედით Google ანგარიშით ან ელფოსტით და პაროლით.",
+    googleSignIn: "შესვლა Google-ით",
+    googleAccountLabel: "Google ანგარიში (სურვილისამებრ)",
+    orDivider: "ან ელფოსტით",
     emailLabel: "ელფოსტა",
     passwordLabel: "პაროლი",
     invalidEmail: "შეიყვანეთ სწორი ელფოსტის მისამართი.",
@@ -143,8 +146,11 @@ const COPY = {
     authTitle: "Clinic Schedule & No-Show Risk Workspace",
     authSubtitle:
       "Dedicated staff operations workspace and patient portal for visit confirmation, cancellation, and booking.",
-    loginHeading: "Sign in with Email",
-    loginHint: "Choose your workspace (Staff or Patient) and sign in.",
+    loginHeading: "Sign in",
+    loginHint: "Continue with Google or sign in with email and password.",
+    googleSignIn: "Continue with Google",
+    googleAccountLabel: "Google Account (optional)",
+    orDivider: "or with email",
     emailLabel: "Email",
     passwordLabel: "Password",
     invalidEmail: "Please enter a valid email address.",
@@ -227,6 +233,75 @@ const COPY = {
     defaultWlNote: "Available for same-day slot",
   },
 } as const;
+
+function GoogleIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.27 14.29c-.24-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+      />
+    </svg>
+  );
+}
+
+function ClinicFlowLogo({ size = 36 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 40 40"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="shrink-0 drop-shadow-xs"
+      aria-label="ClinicFlow AI Logo"
+    >
+      <defs>
+        <linearGradient
+          id="cfLogoGrad"
+          x1="4"
+          y1="4"
+          x2="36"
+          y2="36"
+          gradientUnits="userSpaceOnUse"
+        >
+          <stop offset="0%" stopColor="#1B6B5C" />
+          <stop offset="100%" stopColor="#0D362E" />
+        </linearGradient>
+      </defs>
+      <rect x="2" y="2" width="36" height="36" rx="12" fill="url(#cfLogoGrad)" />
+      <rect
+        x="11.5"
+        y="11.5"
+        width="17"
+        height="17"
+        rx="4.5"
+        stroke="#99F6E4"
+        strokeWidth="1.5"
+      />
+      <path
+        d="M10 20.5H15L17.2 16L20.3 24.8L22.8 19.2H30"
+        stroke="#FFFFFF"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="30" cy="19.2" r="2.1" fill="#6EE7B7" />
+    </svg>
+  );
+}
 
 function computeRiskScore(
   leadDays: number,
@@ -361,6 +436,10 @@ export default function Page() {
   const [role, setRole] = useState<PortalRole>("STAFF");
 
   const [userEmail, setUserEmail] = useState<string>("");
+  const [authProvider, setAuthProvider] = useState<"GOOGLE" | "EMAIL">("EMAIL");
+  const [googleEmailInput, setGoogleEmailInput] = useState<string>(
+    "doctor.google@gmail.com"
+  );
   const [emailInput, setEmailInput] = useState<string>("");
   const [passwordInput, setPasswordInput] = useState<string>("");
   const [authError, setAuthError] = useState<string>("");
@@ -422,11 +501,15 @@ export default function Page() {
 
   useEffect(() => {
     const savedEmail = window.localStorage.getItem("clinicflow_email");
+    const savedProvider = window.localStorage.getItem("clinicflow_provider");
     const savedLang = window.localStorage.getItem("clinicflow_lang");
     const savedTheme = window.localStorage.getItem("clinicflow_theme");
     const savedRole = window.localStorage.getItem("clinicflow_role");
 
     if (savedEmail) setUserEmail(savedEmail);
+    if (savedProvider === "GOOGLE" || savedProvider === "EMAIL") {
+      setAuthProvider(savedProvider);
+    }
     if (savedLang === "KA" || savedLang === "EN") setLang(savedLang);
     if (savedTheme === "LIGHT" || savedTheme === "DARK") setTheme(savedTheme);
     if (savedRole === "STAFF" || savedRole === "PATIENT") setRole(savedRole);
@@ -449,6 +532,19 @@ export default function Page() {
     window.localStorage.setItem("clinicflow_role", next);
   }
 
+  function signInWithGoogle() {
+    const gEmail = googleEmailInput.trim().toLowerCase() || "doctor.google@gmail.com";
+    if (!gEmail.includes("@") || !gEmail.includes(".")) {
+      setAuthError(t.invalidEmail);
+      return;
+    }
+    setAuthError("");
+    setAuthProvider("GOOGLE");
+    window.localStorage.setItem("clinicflow_email", gEmail);
+    window.localStorage.setItem("clinicflow_provider", "GOOGLE");
+    setUserEmail(gEmail);
+  }
+
   function signInWithEmail(e: React.FormEvent) {
     e.preventDefault();
     const email = emailInput.trim().toLowerCase();
@@ -461,19 +557,24 @@ export default function Page() {
       return;
     }
     setAuthError("");
+    setAuthProvider("EMAIL");
     window.localStorage.setItem("clinicflow_email", email);
+    window.localStorage.setItem("clinicflow_provider", "EMAIL");
     setUserEmail(email);
   }
 
   function quickDemoLogin() {
     const demo = "coordinator@clinicflow.ge";
     setAuthError("");
+    setAuthProvider("EMAIL");
     window.localStorage.setItem("clinicflow_email", demo);
+    window.localStorage.setItem("clinicflow_provider", "EMAIL");
     setUserEmail(demo);
   }
 
   function signOut() {
     window.localStorage.removeItem("clinicflow_email");
+    window.localStorage.removeItem("clinicflow_provider");
     setUserEmail("");
     setEmailInput("");
     setPasswordInput("");
@@ -904,7 +1005,6 @@ export default function Page() {
           className={`w-full max-w-2xl space-y-6 rounded-3xl border p-8 shadow-sm ${cardBg}`}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* სივრცის არჩევა შესვლამდეც */}
             <div className="flex gap-1 rounded-xl border border-[#28403A] p-1 text-xs font-semibold">
               <button
                 type="button"
@@ -972,10 +1072,18 @@ export default function Page() {
           </div>
 
           <div className="rounded-2xl bg-[#14453D] p-6 text-white">
-            <div className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-semibold tracking-wider uppercase text-emerald-100">
-              {t.authBadge} • {role === "STAFF" ? t.roleStaff : t.rolePatient}
+            <div className="flex items-center gap-3">
+              <ClinicFlowLogo size={42} />
+              <div>
+                <div className="inline-block rounded-full bg-white/15 px-3 py-0.5 text-[11px] font-semibold tracking-wider uppercase text-emerald-100">
+                  {t.authBadge} • {role === "STAFF" ? t.roleStaff : t.rolePatient}
+                </div>
+                <div className="mt-0.5 text-xs font-semibold text-emerald-100/90">
+                  Smart No-Show & Slot Recovery
+                </div>
+              </div>
             </div>
-            <h1 className="mt-3 text-2xl font-bold leading-snug">
+            <h1 className="mt-3.5 text-2xl font-bold leading-snug">
               {t.authTitle}
             </h1>
             <p className="mt-2 text-xs leading-relaxed text-emerald-50/85">
@@ -989,7 +1097,47 @@ export default function Page() {
               <p className={`mt-1 text-xs ${mutedText}`}>{t.loginHint}</p>
             </div>
 
-            <form onSubmit={signInWithEmail} className="space-y-4">
+            {/* Google ავთენტიფიკაციის ბლოკი */}
+            <div className={`space-y-2.5 rounded-2xl border p-3.5 ${subCardBg}`}>
+              <label className={`block text-[11px] font-semibold ${bodyText}`}>
+                {t.googleAccountLabel}
+              </label>
+              <input
+                type="email"
+                value={googleEmailInput}
+                onChange={(e) => setGoogleEmailInput(e.target.value)}
+                placeholder="name@gmail.com"
+                className={`w-full rounded-xl border px-3 py-2 text-xs focus:outline-none ${inputStyle}`}
+              />
+              <button
+                type="button"
+                onClick={signInWithGoogle}
+                className={`flex w-full items-center justify-center gap-2.5 rounded-xl border px-4 py-2.5 text-xs font-bold transition ${
+                  isDark
+                    ? "border-[#2F4B44] bg-[#13201D] text-[#EBF2F0] hover:bg-[#192B27]"
+                    : "border-[#D4DBD8] bg-white text-[#172220] hover:bg-[#F3F6F5]"
+                }`}
+              >
+                <GoogleIcon />
+                <span>{t.googleSignIn}</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3 text-[11px] uppercase tracking-wider">
+              <span
+                className={`h-px flex-1 ${
+                  isDark ? "bg-[#233833]" : "bg-[#E2E6E4]"
+                }`}
+              />
+              <span className={mutedText}>{t.orDivider}</span>
+              <span
+                className={`h-px flex-1 ${
+                  isDark ? "bg-[#233833]" : "bg-[#E2E6E4]"
+                }`}
+              />
+            </div>
+
+            <form onSubmit={signInWithEmail} className="space-y-3.5">
               <div>
                 <label
                   className={`mb-1 block text-xs font-semibold ${bodyText}`}
@@ -1064,11 +1212,17 @@ export default function Page() {
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-6 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#14453D] text-xs font-bold text-white">
-              CF
-            </div>
+            <ClinicFlowLogo size={38} />
             <div>
-              <h1 className="text-base font-bold">{t.appTitle}</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-bold">{t.appTitle}</h1>
+                {authProvider === "GOOGLE" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#28403A] px-2 py-0.5 text-[10px] font-semibold">
+                    <GoogleIcon />
+                    Google
+                  </span>
+                )}
+              </div>
               <p className={`text-xs ${mutedText}`}>{userEmail}</p>
             </div>
           </div>
@@ -1204,7 +1358,6 @@ export default function Page() {
       <main className="mx-auto max-w-7xl space-y-6 p-6">
         {role === "STAFF" ? (
           <>
-            {/* თანამშრომლების სივრცე */}
             <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <div className={`rounded-2xl border p-4 ${cardBg}`}>
                 <div className={`text-xs font-medium ${mutedText}`}>
@@ -1456,7 +1609,6 @@ export default function Page() {
                   })}
                 </div>
 
-                {/* გასახსნელი პლიუს განყოფილება: ახალი პაციენტის დამატება */}
                 <div
                   className={`rounded-2xl border p-3.5 text-xs ${plusBoxStyle}`}
                 >
@@ -1653,7 +1805,6 @@ export default function Page() {
                   ))}
                 </div>
 
-                {/* გასახსნელი პლიუს განყოფილება: ახალი კანდიდატი Waitlist-ში */}
                 <div
                   className={`rounded-2xl border p-3.5 text-xs ${plusBoxStyle}`}
                 >
@@ -1754,7 +1905,6 @@ export default function Page() {
             </div>
           </>
         ) : (
-          /* ცალკე პაციენტის სივრცე */
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
             <section
               className={`space-y-4 rounded-2xl border p-5 lg:col-span-7 ${cardBg}`}
@@ -1875,7 +2025,10 @@ export default function Page() {
               className={`space-y-4 rounded-2xl border p-5 lg:col-span-5 ${cardBg}`}
             >
               <h2 className="text-sm font-bold">{t.bookVisitTitle}</h2>
-              <form onSubmit={bookFromPatientPortal} className="space-y-3 text-xs">
+              <form
+                onSubmit={bookFromPatientPortal}
+                className="space-y-3 text-xs"
+              >
                 <div>
                   <label className={`mb-1 block font-semibold ${bodyText}`}>
                     {t.timePlaceholder}
